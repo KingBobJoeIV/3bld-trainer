@@ -193,11 +193,14 @@
 .recog-bucket__bar {
   height: 10px;
   border-radius: 5px;
-  background: var(--ghost);
+  background: var(--bg-input);
   overflow: hidden;
 }
 
+/* The fill is a `<span>`, and an inline box ignores width and height — without
+   this the bars measure zero and the whole chart renders as empty track. */
 .recog-bucket__fill {
+  display: block;
   height: 100%;
   background: var(--accent);
 }

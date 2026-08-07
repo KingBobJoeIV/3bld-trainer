@@ -134,6 +134,12 @@ export interface ConfigScreenProps {
    * reverse recognition clicks on a solved one — so it is opt-in. Default false.
    */
   showCubeMode?: boolean;
+  /**
+   * Extra panels, rendered between the cube section and the weakness section.
+   * A trainer built on top of this config (snap recognition) puts its own
+   * settings here rather than forking the whole screen.
+   */
+  extra?: ReactNode;
 }
 
 export function ConfigScreen({
@@ -146,6 +152,7 @@ export function ConfigScreen({
   weak,
   targetMs,
   showCubeMode = false,
+  extra,
 }: ConfigScreenProps) {
   const help = useHelp();
   const letters = useMemo(() => configLetters(config), [config]);
@@ -282,6 +289,8 @@ export function ConfigScreen({
           ) : null}
         </section>
       ) : null}
+
+      {extra}
 
       <section className="panel">
         <h2 className="panel__title">Weakness</h2>

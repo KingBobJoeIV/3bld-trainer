@@ -90,7 +90,7 @@ function isRecognitionLog(value: unknown): value is RecognitionLog {
   if (!isStamped(value)) return false;
   const v = value as unknown as RecognitionLog;
   return (
-    (v.mode === 'sticker-recognition' || v.mode === 'reverse-recognition') &&
+    (v.mode === 'sticker-recognition' || v.mode === 'reverse-recognition' || v.mode === 'snap') &&
     (v.pieceType === 'corner' || v.pieceType === 'edge') &&
     typeof v.letter === 'string' &&
     num(v.latencyMs) &&

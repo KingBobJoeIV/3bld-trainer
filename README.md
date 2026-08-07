@@ -24,6 +24,7 @@ Each trainer is a folder under `src/trainers/` registered in
 | --- | --- |
 | `#/sticker-recognition` | A sticker lights up on the cube; type its Speffz letter. One keypress, no Enter. Solved or scrambled cube. |
 | `#/reverse-recognition` | A letter is shown; click that sticker on the cube. |
+| `#/snap` | Blank screen → Space → sticker. First response only, on a deadline. Keyboard or voice. |
 | `#/letter-pairs` | Your word for every pair — dictionary, recall both ways, rapid mode, sequences. |
 | `#/pair-encoding` | Trace a real scramble, then encode the pairs it gives you into your words. |
 | `#/tracing` | Scramble in, target sequence out — timed, per-target or in one go. |
@@ -40,6 +41,45 @@ Drills are deep-linkable through the query contract in `src/app/router.ts` —
 `#/sticker-recognition?type=corner&weak=1`, `?letters=NQSW&count=20`, and so
 on. The analytics screens hand you those links rather than telling you to go
 and set the drill up yourself.
+
+## Snap recognition
+
+Sticker recognition measures how fast you can *produce* a letter, which a
+sticker → face → piece → position derivation can do in about a second. That
+looks acceptable in a normal drill, which is why the habit survives. `#/snap`
+is built to make it visible instead.
+
+The screen is blank; Space (or an automatic timer) releases one sticker after a
+randomised 220–620ms; your first response closes the card. Three things do the
+work:
+
+- **A deadline.** Nothing by 1.5s is scored as a miss, so a slow derivation
+  cannot be banked as a success.
+- **Three outcomes, not two.** Correct *and* inside the snap threshold is a
+  `snap`. Correct but slower is `hesitant` — a rep you did not actually know.
+  Then `miss` and `timeout`. The headline number is the **snap rate**, which
+  neither accuracy nor mean latency can stand in for.
+- **First response only.** "R… no, A!" scores as R, from the keyboard or the
+  microphone. Grading the eventual answer would train searching through
+  candidates, which is the habit being removed.
+
+A letter pressed before the sticker is up is a false start: that round is
+thrown away rather than scored, so the random reveal cannot be pre-empted. The
+cube is never unmounted between cards — it is built during the blank interval
+and only revealed at the reveal, so the measured latency contains no render
+work.
+
+Voice answers use the Web Speech API (Chrome only; Chrome transcribes in the
+cloud, so it needs the mic and a connection). `voice.ts` maps what a dictation
+engine actually returns — "bee", "sea", "are", "double u", and the NATO words —
+onto Speffz letters, first token wins. The latency comes from the `speechstart`
+event rather than from the transcript, so it measures when you began speaking,
+not when the service finished thinking. Keyboard answers keep working
+throughout.
+
+Reps are logged under their own `snap` mode, so these latencies never average
+in with self-paced recognition reps, and the all-time stats, weak-letter
+detection and `?weak=1` deep links all work on them unchanged.
 
 ## Weakness detection
 

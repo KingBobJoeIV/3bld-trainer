@@ -39,6 +39,7 @@
 import type { ComponentType } from 'react';
 import stickerRecognition from './StickerRecognition';
 import reverseRecognition from './ReverseRecognition';
+import snap from './Snap';
 import letterPairs from './LetterPairs';
 import pairEncoding from './PairEncoding';
 import tracing from './Tracing';
@@ -82,6 +83,7 @@ export interface TrainerModule {
 export const trainers: TrainerModule[] = [
   stickerRecognition,
   reverseRecognition,
+  snap,
   letterPairs,
   pairEncoding,
   tracing,

@@ -1,0 +1,173 @@
+/**
+ * Styles for the snap drill. Scoped under `.snap*`, and it also reuses the
+ * `.recog*` classes from the two recognition trainers for the panels and tables
+ * it shares with them. Only the design tokens from `index.css` are used.
+ *
+ * There are no transitions on the reveal. A fade would put animation time
+ * between the sticker appearing and the clock starting, which is the one thing
+ * this drill cannot afford.
+ */
+
+/* Stage ------------------------------------------------------------------- */
+
+.snap-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  /* Fixed height so nothing on the page moves between blank and sticker: a
+     jump would be a cue you could start reacting to before you saw a colour. */
+  min-height: 260px;
+}
+
+/*
+ * The cube stays mounted through every phase and is hidden, never unmounted —
+ * building it at the moment of the reveal would land inside the measured
+ * latency. `visibility` (not `display`) keeps the layout and the composited
+ * layers exactly as they were, so showing it is a single paint.
+ */
+.snap-cube {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.snap-cube.is-shown {
+  visibility: visible;
+  opacity: 1;
+}
+
+.snap-blank {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.snap-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  max-width: 42ch;
+}
+
+.snap-gate strong {
+  font-size: 1.1rem;
+}
+
+/* The fixation point during the blank pause before a reveal: it holds your eyes
+   where the sticker is about to be, so the reveal costs no eye movement. */
+.snap-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+/* Verdict ----------------------------------------------------------------- */
+
+.snap-feedback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 3.2em;
+  text-align: center;
+}
+
+.snap-verdict {
+  font-family: var(--font-mono);
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.snap-feedback__sub {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.snap-progress {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-faint);
+}
+
+/* Microphone -------------------------------------------------------------- */
+
+.snap-mic {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: 0.78rem;
+  color: var(--text-dim);
+}
+
+.snap-mic__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+.snap-mic.is-listening .snap-mic__dot {
+  background: var(--good);
+}
+
+.snap-mic.is-starting .snap-mic__dot {
+  background: var(--warn);
+}
+
+.snap-mic.is-denied .snap-mic__dot,
+.snap-mic.is-error .snap-mic__dot,
+.snap-mic.is-unsupported .snap-mic__dot {
+  background: var(--bad);
+}
+
+.snap-mic__state {
+  font-family: var(--font-mono);
+}
+
+.snap-mic__heard {
+  color: var(--text);
+}
+
+.snap-mic__msg {
+  color: var(--bad);
+  max-width: 60ch;
+}
+
+.snap-mic__fallback {
+  margin-left: auto;
+}
+
+/* Summary ----------------------------------------------------------------- */
+
+.snap-headline--big .recog-headline__value {
+  font-size: 2.3rem;
+}
+
+/* Wider label column than the latency chart's: these labels are words. */
+.snap-tiers .recog-bucket {
+  grid-template-columns: 10ch 1fr 4ch;
+}
+
+/* Beats `.recog-bucket:first-child .recog-bucket__fill`, which colours by
+   position — here the colour belongs to the outcome, not to the row order. */
+.snap-tiers .recog-bucket .snap-fill--snap {
+  background: var(--good);
+}
+
+.snap-tiers .recog-bucket .snap-fill--hesitant {
+  background: var(--warn);
+}
+
+.snap-tiers .recog-bucket .snap-fill--miss,
+.snap-tiers .recog-bucket .snap-fill--timeout {
+  background: var(--bad);
+}

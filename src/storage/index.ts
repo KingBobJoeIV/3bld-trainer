@@ -12,6 +12,7 @@
  */
 
 export type {
+  AnswerInput,
   MemoLog,
   MemoMode,
   MemoScope,

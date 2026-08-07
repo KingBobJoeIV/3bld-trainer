@@ -23,13 +23,20 @@ import type { PieceType, SpeffzLetter } from '../cube';
 // ---------------------------------------------------------------------------
 
 /** Which recognition drill produced a {@link RecognitionLog}. */
-export type RecognitionMode = 'sticker-recognition' | 'reverse-recognition';
+export type RecognitionMode = 'sticker-recognition' | 'reverse-recognition' | 'snap';
+
+/** How an answer was given. Absent on older records, which were all typed. */
+export type AnswerInput = 'key' | 'voice';
 
 /**
  * One recognition rep.
  *
  * - `sticker-recognition` — a sticker is shown, the user types the letter.
  * - `reverse-recognition` — a letter is shown, the user clicks the sticker.
+ * - `snap`                — blank screen, then a sticker; the FIRST response is
+ *   the answer and it is under a deadline. Kept as its own mode because its
+ *   latencies are a different measurement (see `src/trainers/Snap`) and would
+ *   otherwise be averaged in with self-paced recognition reps.
  */
 export interface RecognitionLog {
   id: string;
@@ -42,6 +49,8 @@ export interface RecognitionLog {
   correct: boolean;
   /** What the user actually answered, when it differed (or always, if you like). */
   answerLetter?: string;
+  /** Keyboard or spoken. Only the `snap` drill offers a choice. */
+  input?: AnswerInput;
 }
 
 // ---------------------------------------------------------------------------
