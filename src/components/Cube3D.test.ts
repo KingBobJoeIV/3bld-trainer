@@ -24,13 +24,18 @@ import {
   CENTER_VIEW_ANGLES,
   CORNER_VIEW_ANGLES,
   EDGE_VIEW_ANGLES,
+  JITTER_TILT,
   KEY_PITCH_LIMIT,
+  MIN_MATE_VISIBILITY,
   complementaryView,
+  faceTowardsCamera,
   faceletPiece,
   highlightedPieceFacelets,
+  jitteredViewForFacelet,
   normalizeDeg,
   orientationForFacelet,
   pieceFacelets,
+  sampleViewJitter,
   stepView,
   viewAngleForFaces,
   viewsForFacelet,
@@ -53,24 +58,37 @@ const NORMAL: Record<Face, [number, number, number]> = {
 };
 
 /**
- * How much each face points at the camera under `rotateX(x) rotateY(y)`:
- * 1 = dead-on, 0 = exactly edge-on (invisible), < 0 = facing away.
+ * How much each face points at the camera under the component's full transform,
+ * `rotateZ(z) rotateX(x) rotateY(y)`: 1 = dead-on, 0 = exactly edge-on
+ * (invisible), < 0 = facing away.
+ *
+ * The roll *is* applied here — that is the point: the module's own
+ * `faceTowardsCamera` skips it, and these two only agree if rolling really is
+ * free.
  */
 function visibility(angle: CubeAngle): Record<Face, number> {
   const cx = Math.cos(angle.x * RAD);
   const sx = Math.sin(angle.x * RAD);
   const cy = Math.cos(angle.y * RAD);
   const sy = Math.sin(angle.y * RAD);
+  const cz = Math.cos((angle.z ?? 0) * RAD);
+  const sz = Math.sin((angle.z ?? 0) * RAD);
+
+  // Written out as plain matrices and multiplied in the order the CSS transform
+  // list composes them (leftmost = outermost = applied last), rather than as the
+  // simplified expression the module uses.
+  const rz = [[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]];
+  const rx = [[1, 0, 0], [0, cx, -sx], [0, sx, cx]];
+  const ry = [[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]];
+  const mul = (a: number[][], b: number[][]) =>
+    a.map((row) => b[0].map((_, j) => row.reduce((sum, v, k) => sum + v * b[k][j], 0)));
+  const m = mul(mul(rz, rx), ry);
 
   const out = {} as Record<Face, number>;
   for (const face of Object.keys(NORMAL) as Face[]) {
-    const [nx, ny, nz] = NORMAL[face];
-    // rotateY first, then rotateX (the order the element's transform applies).
-    // Only the z component of the rotated normal matters to the camera, so the
-    // rotated x is dropped.
-    const ay = ny;
-    const az = -nx * sy + nz * cy;
-    out[face] = ay * sx + az * cx;
+    const n = NORMAL[face];
+    // Only the z component of the rotated normal reaches the eye.
+    out[face] = m[2][0] * n[0] + m[2][1] * n[1] + m[2][2] * n[2];
   }
   return out;
 }
@@ -337,6 +355,164 @@ describe('complementaryView', () => {
       const seen = new Set([...visibleFaces(front), ...visibleFaces(complementaryView(front))]);
       expect(seen.size).toBeGreaterThanOrEqual(4);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Jitter
+// ---------------------------------------------------------------------------
+
+describe('faceTowardsCamera', () => {
+  it('agrees with the full forward transform, roll included', () => {
+    for (const angle of [
+      { x: 0, y: 0 },
+      FRONT_VIEW,
+      { x: -35.3, y: -45, z: 0 },
+      { x: 12, y: -170, z: 137 },
+      { x: -63.4, y: 21.8, z: -95.5 },
+    ]) {
+      const model = visibility(angle);
+      for (const face of ['U', 'D', 'L', 'R', 'F', 'B'] as Face[]) {
+        expect(faceTowardsCamera(angle, face), `${face} @ ${JSON.stringify(angle)}`).toBeCloseTo(
+          model[face],
+          9,
+        );
+      }
+    }
+  });
+
+  it('is unchanged by any roll — rotation about the viewing axis is free', () => {
+    const base = { x: -35.3, y: -45 };
+    const plain = visibility(base);
+    for (const z of [0, 1, 45, 90, 137.4, 180, -179.9, 359]) {
+      const rolled = visibility({ ...base, z });
+      for (const face of ['U', 'D', 'L', 'R', 'F', 'B'] as Face[]) {
+        expect(rolled[face], `${face} rolled ${z}`).toBeCloseTo(plain[face], 9);
+      }
+    }
+  });
+});
+
+describe('sampleViewJitter', () => {
+  it('stays inside the documented ranges', () => {
+    for (let i = 0; i < 500; i++) {
+      const j = sampleViewJitter();
+      expect(Math.abs(j.tiltX)).toBeLessThanOrEqual(JITTER_TILT);
+      expect(Math.abs(j.tiltY)).toBeLessThanOrEqual(JITTER_TILT);
+      expect(j.roll).toBeGreaterThanOrEqual(0);
+      expect(j.roll).toBeLessThan(360);
+    }
+  });
+
+  it('uses the injected random source and spans the whole circle', () => {
+    expect(sampleViewJitter(() => 0)).toEqual({ tiltX: -20, tiltY: -20, roll: 0 });
+    expect(sampleViewJitter(() => 0.5)).toEqual({ tiltX: 0, tiltY: 0, roll: 180 });
+    const rolls = Array.from({ length: 400 }, () => sampleViewJitter().roll);
+    // Every 45° sector gets hit — the point is full rotational variety.
+    const sectors = new Set(rolls.map((r) => Math.floor(r / 45)));
+    expect(sectors.size).toBe(8);
+  });
+});
+
+describe('jitteredViewForFacelet', () => {
+  /** Every tilt extreme the spec calls out, plus a grid in between. */
+  const tilts: [number, number][] = [];
+  for (let tx = -JITTER_TILT; tx <= JITTER_TILT; tx += 4) {
+    for (let ty = -JITTER_TILT; ty <= JITTER_TILT; ty += 4) tilts.push([tx, ty]);
+  }
+  const rolls = [0, 37, 90, 180, 271.5, 359.9];
+
+  it('keeps every sticker of the piece readable at the tilt extremes, at any roll', () => {
+    for (let i = 0; i < NUM_FACELETS; i++) {
+      const mates = pieceFacelets(i);
+      for (const [tiltX, tiltY] of tilts) {
+        for (const roll of rolls) {
+          const angle = jitteredViewForFacelet(i, { tiltX, tiltY, roll })!;
+          const v = visibility(angle);
+          for (const mate of mates) {
+            expect(
+              v[faceletFace(mate)],
+              `facelet ${i} mate ${mate} @ tilt ${tiltX},${tiltY} roll ${roll}`,
+            ).toBeGreaterThanOrEqual(MIN_MATE_VISIBILITY - 1e-9);
+          }
+        }
+      }
+    }
+  });
+
+  it('never splits the piece across the views, however it is jittered', () => {
+    for (let i = 0; i < NUM_FACELETS; i++) {
+      for (const [tiltX, tiltY] of tilts) {
+        const { front, rear } = viewsForFacelet(i, { tiltX, tiltY, roll: 123 })!;
+        const inFront = new Set(visibleFaces(front));
+        const inRear = new Set(visibleFaces(rear));
+        for (const mate of pieceFacelets(i)) {
+          expect(inFront.has(faceletFace(mate))).toBe(true);
+          expect(inRear.has(faceletFace(mate))).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('still covers all 54 stickers across the pair', () => {
+    for (let i = 0; i < NUM_FACELETS; i++) {
+      for (const [tiltX, tiltY] of tilts) {
+        const { front, rear } = viewsForFacelet(i, { tiltX, tiltY, roll: 300 })!;
+        const seen = new Set([...visibleFaces(front), ...visibleFaces(rear)]);
+        expect([...seen].sort()).toEqual(['B', 'D', 'F', 'L', 'R', 'U']);
+      }
+    }
+  });
+
+  it('applies the roll as given and the tilt within its bounds', () => {
+    for (let i = 0; i < NUM_FACELETS; i++) {
+      const base = orientationForFacelet(i)!;
+      const angle = jitteredViewForFacelet(i, { tiltX: 13, tiltY: -7, roll: 200 })!;
+      expect(angle.z).toBe(normalizeDeg(200));
+      expect(Math.abs(angle.x - base.x)).toBeLessThanOrEqual(JITTER_TILT + 1e-9);
+      expect(Math.abs(normalizeDeg(angle.y - base.y))).toBeLessThanOrEqual(JITTER_TILT + 1e-9);
+    }
+  });
+
+  it('leaves the aim alone when the jitter is zero', () => {
+    for (let i = 0; i < NUM_FACELETS; i++) {
+      const base = orientationForFacelet(i)!;
+      expect(jitteredViewForFacelet(i, { tiltX: 0, tiltY: 0, roll: 0 })).toEqual({ ...base, z: 0 });
+    }
+  });
+
+  it('only shrinks the tilt when it has to (corners, at the extremes)', () => {
+    // A centre has masses of headroom, so the full tilt always survives.
+    const centre = jitteredViewForFacelet(22, { tiltX: 20, tiltY: 20, roll: 0 })!;
+    const centreBase = orientationForFacelet(22)!;
+    expect(centre.x).toBeCloseTo(centreBase.x + 20, 6);
+    expect(centre.y).toBeCloseTo(centreBase.y + 20, 6);
+
+    // The worst corner sample (ULB — facelet 0 — at -20/-20) sits just under the
+    // floor un-shrunk, so it comes back pulled in, but only by one step.
+    const ulb = CORNER_VIEW_ANGLES[2];
+    const raw = { x: ulb.x - 20, y: ulb.y - 20 };
+    expect(Math.min(...(['U', 'L', 'B'] as Face[]).map((f) => visibility(raw)[f]))).toBeLessThan(
+      MIN_MATE_VISIBILITY,
+    );
+    const fixed = jitteredViewForFacelet(0, { tiltX: -20, tiltY: -20, roll: 0 })!;
+    const pulled = Math.abs(fixed.x - ulb.x);
+    expect(pulled).toBeLessThan(JITTER_TILT);
+    expect(pulled).toBeGreaterThan(JITTER_TILT / 2);
+  });
+
+  it('returns undefined for a bad index', () => {
+    expect(jitteredViewForFacelet(-1, { tiltX: 0, tiltY: 0, roll: 0 })).toBeUndefined();
+    expect(viewsForFacelet(NUM_FACELETS, { tiltX: 0, tiltY: 0, roll: 0 })).toBeUndefined();
+  });
+
+  it('gives two cards for the same sticker visibly different pictures', () => {
+    const seen = new Set<string>();
+    for (let n = 0; n < 50; n++) {
+      const a = jitteredViewForFacelet(8, sampleViewJitter())!;
+      seen.add(`${a.x},${a.y},${a.z}`);
+    }
+    expect(seen.size).toBeGreaterThan(45);
   });
 });
 

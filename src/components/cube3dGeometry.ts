@@ -63,10 +63,17 @@ import { CORNER_FACELETS, EDGE_FACELETS, FACE_ORDER, NUM_FACELETS, faceletFace }
 // Types
 // ---------------------------------------------------------------------------
 
-/** A camera angle, in degrees, matching `rotateX(x) rotateY(y)`. */
+/**
+ * A camera angle, in degrees, matching `rotateZ(z) rotateX(x) rotateY(y)`.
+ *
+ * `z` is a **roll about the viewing axis** — it spins the picture in the screen
+ * plane and cannot change which faces point at the camera (see
+ * {@link faceTowardsCamera}). Omit it for no roll.
+ */
 export interface CubeAngle {
   x: number;
   y: number;
+  z?: number;
 }
 
 /** What a facelet index sits on. */
@@ -173,6 +180,7 @@ const FILL_FACES: readonly [Face, Face, Face] = ['R', 'U', 'F'];
 const FILL_WEIGHT = 0.4;
 
 const DEG = 180 / Math.PI;
+const RAD = Math.PI / 180;
 
 /** Wrap a angle into (-180, 180]. */
 export function normalizeDeg(deg: number): number {
@@ -183,6 +191,26 @@ export function normalizeDeg(deg: number): number {
 
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
+}
+
+/**
+ * How squarely `face` points at the camera under `angle`: 1 is dead-on, 0 is
+ * exactly edge-on (zero screen area), negative is facing away. It is the z
+ * component of the rotated face normal, i.e. the cosine of the foreshortening.
+ *
+ * The roll (`angle.z`) is deliberately ignored: `rotateZ` spins the whole
+ * picture about the viewing axis, which leaves every normal's z component — and
+ * therefore every face's visibility — untouched. `Cube3D.test.ts` checks that
+ * against a full forward transform that does include the roll.
+ */
+export function faceTowardsCamera(angle: CubeAngle, face: Face): number {
+  const [nx, ny, nz] = FACE_NORMAL[face];
+  const cx = Math.cos(angle.x * RAD);
+  const sx = Math.sin(angle.x * RAD);
+  const cy = Math.cos(angle.y * RAD);
+  const sy = Math.sin(angle.y * RAD);
+  // rotateY first, then rotateX; only the resulting z component reaches the eye.
+  return ny * sx + (-nx * sy + nz * cy) * cx;
 }
 
 /**
@@ -249,19 +277,108 @@ export function orientationForFacelet(faceletIndex: number): CubeAngle | undefin
  * The rear cube's angle for a given front angle: the same cube seen from the
  * opposite body diagonal (spun 180° about the vertical axis, elevation
  * inverted), so between the two every one of the 54 stickers is on screen.
+ *
+ * The roll rides along unchanged, so a jittered pair leans the same way on
+ * screen; it cannot affect which faces are visible either way.
  */
 export function complementaryView(front: CubeAngle): CubeAngle {
-  return { x: -front.x, y: normalizeDeg(front.y + 180) };
+  const rear: CubeAngle = { x: -front.x, y: normalizeDeg(front.y + 180) };
+  if (front.z !== undefined) rear.z = front.z;
+  return rear;
+}
+
+// ---------------------------------------------------------------------------
+// Jitter — a different-looking picture of the same piece every card
+// ---------------------------------------------------------------------------
+
+/**
+ * Aiming a piece at the camera is a *closed form*, so the same sticker always
+ * produced pixel-identical cards and could be answered from the shape of the
+ * image alone. The jitter below breaks that while keeping the piece readable:
+ *
+ *   - a roll, uniform over the full circle. Free variety: rotation about the
+ *     viewing axis provably cannot hide anything.
+ *   - a tilt of up to {@link JITTER_TILT}° on each of the two aiming angles,
+ *     which *does* foreshorten the piece — so it is shrunk (rarely: see
+ *     {@link MIN_MATE_VISIBILITY}) until every sticker of the piece is still
+ *     comfortably readable.
+ */
+export interface ViewJitter {
+  /** Degrees added to the aiming pitch, within ±{@link JITTER_TILT}. */
+  tiltX: number;
+  /** Degrees added to the aiming yaw, within ±{@link JITTER_TILT}. */
+  tiltY: number;
+  /** Roll about the viewing axis, any angle. */
+  roll: number;
+}
+
+/** Largest tilt, in degrees, applied to either aiming angle. */
+export const JITTER_TILT = 20;
+
+/**
+ * The floor a jittered view must leave every sticker of the highlighted piece
+ * at (see {@link faceTowardsCamera}) — a quarter of head-on, still an easy
+ * read. Un-jittered the worst case is a corner at 0.577; ±20° of tilt can take
+ * that to 0.241, so the shrink below engages on ~0.2% of corner samples and
+ * never on edges or centres.
+ */
+export const MIN_MATE_VISIBILITY = 0.25;
+
+/** How much the tilt is scaled back per attempt when it would hide a sticker. */
+const TILT_SHRINK = 0.85;
+
+/** Draw a jitter. `random` is injectable so tests can be deterministic. */
+export function sampleViewJitter(random: () => number = Math.random): ViewJitter {
+  return {
+    tiltX: (random() * 2 - 1) * JITTER_TILT,
+    tiltY: (random() * 2 - 1) * JITTER_TILT,
+    roll: random() * 360,
+  };
 }
 
 /**
- * Front + rear angles that show off the piece carrying `faceletIndex`.
- * `undefined` for a bad index, so callers can fall back to the defaults.
+ * {@link orientationForFacelet} with a jitter applied: full roll, plus as much
+ * of the requested tilt as keeps every sticker of the piece at or above
+ * {@link MIN_MATE_VISIBILITY}. `undefined` for a bad index.
+ */
+export function jitteredViewForFacelet(
+  faceletIndex: number,
+  jitter: ViewJitter,
+): CubeAngle | undefined {
+  const base = orientationForFacelet(faceletIndex);
+  const piece = FACELET_PIECE[faceletIndex];
+  if (!base || !piece) return undefined;
+
+  const faces = piece.facelets.map(faceletFace);
+  const roll = normalizeDeg(jitter.roll);
+
+  for (let scale = 1; scale > 0.02; scale *= TILT_SHRINK) {
+    // Round first, then check: the angle that is tested is the one that is used.
+    const candidate: CubeAngle = {
+      x: round1(base.x + jitter.tiltX * scale),
+      y: round1(base.y + jitter.tiltY * scale),
+      z: roll,
+    };
+    if (faces.every((face) => faceTowardsCamera(candidate, face) >= MIN_MATE_VISIBILITY)) {
+      return candidate;
+    }
+  }
+  // The un-tilted aim always clears the floor, so this is a real fallback.
+  return { x: base.x, y: base.y, z: roll };
+}
+
+/**
+ * Front + rear angles that show off the piece carrying `faceletIndex`, with an
+ * optional {@link ViewJitter} so two cards for the same sticker do not look
+ * alike. `undefined` for a bad index, so callers can fall back to the defaults.
  */
 export function viewsForFacelet(
   faceletIndex: number,
+  jitter?: ViewJitter,
 ): { front: CubeAngle; rear: CubeAngle } | undefined {
-  const front = orientationForFacelet(faceletIndex);
+  const front = jitter
+    ? jitteredViewForFacelet(faceletIndex, jitter)
+    : orientationForFacelet(faceletIndex);
   return front ? { front, rear: complementaryView(front) } : undefined;
 }
 
@@ -278,9 +395,10 @@ export const KEY_STEP = 45;
  */
 export const KEY_PITCH_LIMIT = 90;
 
-/** Nudge an angle, clamping the pitch. Used by the arrow keys. */
+/** Nudge an angle, clamping the pitch and keeping any roll. Used by the arrow keys. */
 export function stepView(angle: CubeAngle, dx: number, dy: number): CubeAngle {
   return {
+    ...angle,
     x: Math.max(-KEY_PITCH_LIMIT, Math.min(KEY_PITCH_LIMIT, angle.x + dx)),
     y: normalizeDeg(angle.y + dy),
   };

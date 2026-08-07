@@ -249,6 +249,7 @@ function StickerDrill({ config, onFinished, onExit }: DrillProps) {
             facelets={cardCube.facelets}
             highlight={highlight}
             orientToHighlight
+            orientJitter
             dimNonHighlighted
             size={200}
             label={cubeLabel(config.cube, answerMode)}

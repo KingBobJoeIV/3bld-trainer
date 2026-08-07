@@ -9,16 +9,21 @@
 export type { Cube3DProps } from './Cube3D';
 export { Cube3D, FRONT_VIEW, REAR_VIEW, SOLVED_FACELETS, SolvedCube3D } from './Cube3D';
 
-export type { CubeAngle, CubePieceKind, FaceletPiece } from './cube3dGeometry';
+export type { CubeAngle, CubePieceKind, FaceletPiece, ViewJitter } from './cube3dGeometry';
 export {
   CENTER_VIEW_ANGLES,
   CORNER_VIEW_ANGLES,
   EDGE_VIEW_ANGLES,
+  JITTER_TILT,
+  MIN_MATE_VISIBILITY,
   complementaryView,
+  faceTowardsCamera,
   faceletPiece,
   highlightedPieceFacelets,
+  jitteredViewForFacelet,
   orientationForFacelet,
   pieceFacelets,
+  sampleViewJitter,
   viewsForFacelet,
 } from './cube3dGeometry';
 

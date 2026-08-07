@@ -58,7 +58,7 @@
  *     reads as a second target.
  */
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import type { Face } from '../cube';
 import { FACE_COLORS, FACE_ORDER, faceletToLetter } from '../cube';
@@ -67,6 +67,7 @@ import {
   KEY_STEP,
   complementaryView,
   highlightedPieceFacelets,
+  sampleViewJitter,
   stepView,
   viewsForFacelet,
 } from './cube3dGeometry';
@@ -154,6 +155,21 @@ export interface Cube3DProps {
    */
   orientToHighlight?: boolean;
   /**
+   * Randomise the aim: a roll about the viewing axis plus up to ±20° of tilt,
+   * re-rolled every time a **new `highlight` array** arrives. Without it every
+   * card for a given sticker is pixel-identical and can be answered from the
+   * shape of the picture instead of from the cube.
+   *
+   * The piece stays fully readable — the tilt is shrunk if it would foreshorten
+   * any of the piece's stickers too far — and the rear cube keeps the
+   * complementary angle. Only meaningful with `orientToHighlight`. Default
+   * false.
+   *
+   * Pass a memoised `highlight` (one array per card, as the drills do): a fresh
+   * array literal on every render would re-roll the view on every render.
+   */
+  orientJitter?: boolean;
+  /**
    * Let the arrow keys rotate the front cube in 45° steps (the rear cube
    * follows, staying complementary). Arrows move the cube the way dragging in
    * that direction would. Keys are ignored while a text field has focus, and
@@ -236,6 +252,8 @@ function CubeView({
       if (!d.moved && Math.hypot(dx, dy) < DRAG_SLOP) return;
       d.moved = true;
       onAngleChange({
+        // Any roll rides along untouched, so dragging never un-jitters the view.
+        ...d.from,
         // Clamp the pitch: past vertical the cube reads as upside down.
         x: Math.max(-85, Math.min(85, d.from.x - dy * DRAG_SPEED)),
         y: d.from.y + dx * DRAG_SPEED,
@@ -275,12 +293,17 @@ function CubeView({
     touchAction: 'none',
   };
 
+  // `rotateZ` comes first so it applies about the *viewing* axis (it multiplies
+  // on the left of the aiming rotations): a pure spin of the picture in the
+  // screen plane, which cannot change which faces are visible.
+  const roll = angle.z ? `rotateZ(${angle.z}deg) ` : '';
+
   const cubeStyle: CSSProperties = {
     width: size,
     height: size,
     marginLeft: -size / 2,
     marginTop: -size / 2,
-    transform: `translateZ(${-size / 2}px) rotateX(${angle.x}deg) rotateY(${angle.y}deg)`,
+    transform: `translateZ(${-size / 2}px) ${roll}rotateX(${angle.x}deg) rotateY(${angle.y}deg)`,
     // This box is the cube's middle slice, so at steeper yaw angles it lies in
     // front of the L/R faces and would swallow their sticker clicks. It draws
     // nothing; the faces below opt back in.
@@ -368,10 +391,32 @@ function CubeView({
 // The pair
 // ---------------------------------------------------------------------------
 
-/** The angles a given orientation target resolves to before anyone drags. */
-function baseViews(target: number | null): { front: Angle; rear: Angle } {
-  if (target === null) return { front: FRONT_VIEW, rear: REAR_VIEW };
-  return viewsForFacelet(target) ?? { front: FRONT_VIEW, rear: REAR_VIEW };
+interface Views {
+  front: Angle;
+  rear: Angle;
+}
+
+const DEFAULT_VIEWS: Views = { front: FRONT_VIEW, rear: REAR_VIEW };
+
+/**
+ * The angles a target resolves to before anyone drags. With `jitter` this draws
+ * a random one, so the result must be *stored*, not recomputed — recomputing
+ * would re-roll the cube under the user (and on every render).
+ */
+function seatViews(target: number | null, jitter: boolean): Views {
+  if (target === null) return DEFAULT_VIEWS;
+  return viewsForFacelet(target, jitter ? sampleViewJitter() : undefined) ?? DEFAULT_VIEWS;
+}
+
+/** State for a freshly seated pair of cubes, before any dragging. */
+function seat(target: number | null, source: readonly number[] | null, jitter: boolean) {
+  const base = seatViews(target, jitter);
+  return { target, source, base, front: base.front, rear: base.rear };
+}
+
+/** Whether two angles are the same picture. */
+function sameAngle(a: Angle, b: Angle): boolean {
+  return a.x === b.x && a.y === b.y && (a.z ?? 0) === (b.z ?? 0);
 }
 
 function Cube3DImpl({
@@ -379,6 +424,7 @@ function Cube3DImpl({
   highlight,
   dimNonHighlighted = false,
   orientToHighlight = false,
+  orientJitter = false,
   keyboardRotate = false,
   onStickerClick,
   hideCenters = false,
@@ -397,19 +443,24 @@ function Cube3DImpl({
   const undimmed = highlightedPieceFacelets(highlightSet);
 
   // Which sticker the camera is currently following, or null for "defaults".
-  const target = orientToHighlight && highlight && highlight.length > 0 ? highlight[0] : null;
-  const base = useMemo(() => baseViews(target), [target]);
+  const orienting = orientToHighlight && highlight !== undefined && highlight.length > 0;
+  const target = orienting ? highlight[0] : null;
+  // Jitter has to re-roll for every card, including two cards in a row for the
+  // same sticker — so with it on, a new `highlight` array *is* a new card.
+  // Without it the target alone decides, and a re-render with an equal-but-new
+  // array leaves a drag in place.
+  const source = orienting && orientJitter ? highlight : null;
 
-  // One piece of state for both cubes, tagged with the target it was derived
-  // from: a new (or cleared) highlight re-seats the camera, and any dragging in
-  // between simply survives until then.
-  const [view, setView] = useState(() => ({ target, front: base.front, rear: base.rear }));
-  if (view.target !== target) {
+  // One piece of state for both cubes: the angles they were seated at for this
+  // card (`base`, re-drawn per card when jittering) and wherever the user has
+  // since dragged them.
+  const [view, setView] = useState(() => seat(target, source, orientJitter));
+  if (view.target !== target || view.source !== source) {
     // Adjusting state during render — React's documented way to derive state
     // from a changed prop without a wasted commit. Instant, as this drill needs.
-    setView({ target, front: base.front, rear: base.rear });
+    setView(seat(target, source, orientJitter));
   }
-  const { front, rear } = view;
+  const { front, rear, base } = view;
 
   const setFront = useCallback((next: Angle) => {
     setView((current) => ({ ...current, front: next }));
@@ -419,8 +470,10 @@ function Cube3DImpl({
   }, []);
 
   const reset = useCallback(() => {
-    setView({ target, front: base.front, rear: base.rear });
-  }, [base, target]);
+    // Back to the seated angles — the *jittered* ones for this card, not the
+    // un-jittered aim and not the global defaults.
+    setView((current) => ({ ...current, front: current.base.front, rear: current.base.rear }));
+  }, []);
 
   // Arrow keys drive the front cube; the rear stays on the opposite diagonal so
   // the pair still covers all 54 stickers however far you spin it.
@@ -446,7 +499,7 @@ function Cube3DImpl({
       event.preventDefault();
       setView((current) => {
         const next = stepView(current.front, dx, dy);
-        return { target: current.target, front: next, rear: complementaryView(next) };
+        return { ...current, front: next, rear: complementaryView(next) };
       });
     };
 
@@ -454,11 +507,7 @@ function Cube3DImpl({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [keyboardRotate, isStatic]);
 
-  const moved =
-    front.x !== base.front.x ||
-    front.y !== base.front.y ||
-    rear.x !== base.rear.x ||
-    rear.y !== base.rear.y;
+  const moved = !sameAngle(front, base.front) || !sameAngle(rear, base.rear);
 
   return (
     <div
