@@ -1,32 +1,107 @@
-# React + TypeScript + Vite
+# 3BLD trainer
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A local-first trainer for 3×3 blindfolded memo: sticker recognition, letter
+pairs, tracing, full memo, and the analytics that tell you which of those is
+actually costing you time.
 
-Currently, two official plugins are available:
+Speffz lettering throughout. Everything runs in the browser, and every rep is
+stored in `localStorage` — no account, no server, no network calls.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+npm install
+npm run dev        # http://localhost:5173
+npm test           # vitest, 580+ tests
+npm run build      # tsc -b && vite build
+npm run lint       # oxlint
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## The drills
+
+Each trainer is a folder under `src/trainers/` registered in
+`src/trainers/registry.ts`, and its id doubles as its route: `#/<id>`.
+
+| Route | What it does |
+| --- | --- |
+| `#/sticker-recognition` | A sticker lights up on the cube; type its Speffz letter. One keypress, no Enter. Solved or scrambled cube. |
+| `#/reverse-recognition` | A letter is shown; click that sticker on the cube. |
+| `#/letter-pairs` | Your word for every pair — dictionary, recall both ways, rapid mode, sequences. |
+| `#/pair-encoding` | Trace a real scramble, then encode the pairs it gives you into your words. |
+| `#/tracing` | Scramble in, target sequence out — timed, per-target or in one go. |
+| `#/memo` | Memorise a scramble, hold it through a retention delay, recall it. |
+| `#/sub30` | Full-cube memo against a target time, with a speed ladder. |
+| `#/accuracy-sets` | A run of 5, 10 or 20 memos scored together — median, spread, perfect recalls. |
+| `#/dashboard` | Session and weekly trends, milestone ladder, today's attempts. |
+| `#/bottleneck` | Which sub-skill is costing the most seconds, with the drill that fixes it. |
+| `#/weakness-drill` | One button: a prioritised session plan built from what you are actually bad at. |
+| `#/data-export` | Download everything as JSON or CSV, or merge a backup back in. |
+| `#/settings` | Buffers, targets, retention delay, weakness detection, danger zone. |
+
+Drills are deep-linkable through the query contract in `src/app/router.ts` —
+`#/sticker-recognition?type=corner&weak=1`, `?letters=NQSW&count=20`, and so
+on. The analytics screens hand you those links rather than telling you to go
+and set the drill up yourself.
+
+## Weakness detection
+
+"Weak" is what drives the weak-only drills, the ×3 weighting, and the session
+planner, so it has to stay a short, actionable list. Two thresholds decide it,
+over a trailing window of reps (default 20): an accuracy floor and a latency
+ceiling.
+
+The catch with fixed thresholds is that while you are still slow overall,
+*everything* crosses them and "weak" stops meaning anything. So by default the
+thresholds are **relative**: `weakCutoffs()` in `src/analytics/stats.ts`
+derives them from the population being judged.
+
+```
+latency  cutoff = max(ceiling, p(1 − weakestFraction) of the recent means)
+accuracy cutoff = min(floor,   p(weakestFraction)     of the recent accuracies)
+```
+
+The `max`/`min` make this one-sided: a relative cutoff can only ever be laxer
+than your configured target, never stricter. Nothing that already meets your
+target gets flagged because a neighbour is faster — but when the whole set is
+off target, you get its worst slice (default 25%) instead of all of it. Each
+peer group is judged separately: corner letters against corner letters, edges
+against edges, pairs against pairs, and one session's cards against that
+session. Below four items with reps there is no meaningful percentile, so it
+falls back to the fixed thresholds.
+
+Both the mode and the target share are in Settings → Weakness detection, and
+every stats table prints the cutoff it actually used.
+
+## Stats
+
+Recognition tables carry mean, median and p90 per letter, lifetime and over the
+recent window. p90 is the point: a letter whose p90 is far above its median is
+fine most of the time and occasionally stalls, which is a recall problem on a
+few specific stickers rather than raw recognition speed — a different fix.
+
+Clicking a letter opens its drill-down: both sets of aggregates, the change
+against the previous window, a smoothed per-rep trend, a per-day trend, the
+letters you actually answered instead, and a one-click drill of just that
+letter.
+
+## Layout
+
+```
+src/
+  cube/        Speffz lettering, cube state, scrambles, tracing engine, grading
+  analytics/   pure statistics — aggregates, weakness cutoffs, series, formatting
+  storage/     localStorage stores (3bld:v1:*), settings, logs, dictionary
+  components/  shared UI: cube renderer, results table, sparkline, timer, keys
+  trainers/    one folder per drill, plus the registry
+  app/         hash router, home menu, settings page
+```
+
+`cube/` and `analytics/` are pure and synchronous — no React, no storage, no
+DOM — which is where most of the test suite lives. UI is covered by
+server-renderer smoke tests, since the project has no DOM test environment.
+
+## Data
+
+Everything lives under the `3bld:v1:` key namespace in `localStorage`:
+settings, recognition logs, pair logs, tracing logs, memo logs, the pair
+dictionary, and the weak-pair queue. Clearing site data loses all of it, so
+take a backup from `#/data-export` (or the Settings danger zone) before you do
+anything drastic to the browser profile.

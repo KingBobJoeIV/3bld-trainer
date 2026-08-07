@@ -165,14 +165,30 @@ export interface MemoLog {
 // Settings
 // ---------------------------------------------------------------------------
 
-/** Thresholds that decide when a letter or pair counts as "weak". */
-export interface WeakCriteria {
-  /** How many recent attempts to judge on. */
-  recentWindow: number;
+/**
+ * The two numbers a weakness test actually compares against. Both the
+ * user-configured {@link WeakCriteria} and the population-derived cutoffs
+ * computed from them satisfy this shape.
+ */
+export interface WeakThresholds {
   /** Above this mean latency (ms) over the recent window, the item is weak. */
   maxAvgLatencyMs: number;
   /** Below this accuracy (0..1) over the recent window, the item is weak. */
   minAccuracy: number;
+}
+
+/** Settings that decide when a letter or pair counts as "weak". */
+export interface WeakCriteria extends WeakThresholds {
+  /** How many recent attempts to judge on. */
+  recentWindow: number;
+  /**
+   * Judge each item against the rest of its own population as well as against
+   * the fixed thresholds, so that "weak" stays a short list while your overall
+   * times are still above target. See `weakCutoffs` in `analytics/stats`.
+   */
+  relative: boolean;
+  /** In relative mode, roughly what share (0..1) of items to flag. */
+  weakestFraction: number;
 }
 
 /** Progress through a speed-ladder style drill. */

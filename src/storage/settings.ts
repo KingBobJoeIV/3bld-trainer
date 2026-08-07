@@ -21,6 +21,8 @@ export const DEFAULT_SETTINGS: Settings = {
     recentWindow: 20,
     maxAvgLatencyMs: 1000,
     minAccuracy: 0.9,
+    relative: true,
+    weakestFraction: 0.25,
   },
   speedLadder: {
     level: 1,

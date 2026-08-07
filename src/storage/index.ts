@@ -25,6 +25,7 @@ export type {
   TraceLog,
   TraceScope,
   WeakCriteria,
+  WeakThresholds,
   WeakPairEntry,
   WeakPairReason,
 } from './types';

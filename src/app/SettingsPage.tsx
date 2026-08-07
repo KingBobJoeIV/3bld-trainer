@@ -300,7 +300,9 @@ export function SettingsPage() {
         <h2 className="panel__title">Weakness detection</h2>
         <p className="panel__note">
           An item is weak when, over its last few attempts, accuracy drops below the floor or the
-          average latency rises above the ceiling.
+          average latency rises above the ceiling. Relative mode compares each item against your
+          other items too, so that while everything is still above target you get the worst slice
+          to drill instead of the whole alphabet.
         </p>
         <div className="panel__grid">
           <NumberField
@@ -315,6 +317,7 @@ export function SettingsPage() {
           />
           <NumberField
             label="Max average latency"
+            hint="The fixed ceiling. Relative mode can relax it, never tighten it."
             value={settings.weakCriteria.maxAvgLatencyMs}
             min={100}
             max={30000}
@@ -324,13 +327,35 @@ export function SettingsPage() {
           />
           <NumberField
             label="Min accuracy"
-            hint="0–1."
+            hint="0–1. The fixed floor."
             value={settings.weakCriteria.minAccuracy}
             min={0}
             max={1}
             step={0.01}
             onChange={(minAccuracy) =>
               updateSettings({ weakCriteria: { minAccuracy: Math.min(1, Math.max(0, minAccuracy)) } })
+            }
+          />
+          <ToggleField
+            label="Relative to my current times"
+            hint="Judge each letter or pair against the rest of them, not just the fixed targets."
+            value={settings.weakCriteria.relative}
+            onChange={(relative) => updateSettings({ weakCriteria: { relative } })}
+          />
+          <NumberField
+            label="Weakest share"
+            hint="Relative mode aims to flag about this much of a set. Needs 4+ items with reps."
+            value={Math.round(settings.weakCriteria.weakestFraction * 100)}
+            min={5}
+            max={90}
+            step={5}
+            suffix="%"
+            onChange={(percent) =>
+              updateSettings({
+                weakCriteria: {
+                  weakestFraction: Math.min(0.9, Math.max(0.05, percent / 100)),
+                },
+              })
             }
           />
         </div>

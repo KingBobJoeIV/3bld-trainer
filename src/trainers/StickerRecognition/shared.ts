@@ -24,11 +24,19 @@ import type { PieceType, RNG, SpeffzLetter } from '../../cube';
 import { ALL_LETTERS } from '../../cube';
 import type { DrillPieceType } from '../../app/router';
 import { paramCount, paramLetters, paramPieceType, paramWeak, parseLetterPool } from '../../app/router';
-import type { RecognitionLog, RecognitionMode, WeakCriteria } from '../../storage';
+import type {
+  RecognitionLog,
+  RecognitionMode,
+  WeakCriteria,
+  WeakThresholds,
+} from '../../storage';
+import type { WeakCutoffs } from '../../analytics';
 import {
   formatMs,
   mean,
   median,
+  percentile,
+  weakCutoffs,
   weakLettersFromLogs,
   weakWeights,
   weightedPick,
@@ -421,6 +429,8 @@ export interface SessionSummaryData {
   accuracy: number;
   meanMs: number;
   medianMs: number;
+  /** 90th-percentile latency — the bad-case rep, not the lucky one. */
+  p90Ms: number;
   bestMs: number;
   /** How many reps came in at or under the target. */
   underTarget: number;
@@ -448,6 +458,7 @@ export function summarizeSession(
     accuracy: reps.length === 0 ? 1 : correct / reps.length,
     meanMs: mean(latencies),
     medianMs: median(latencies),
+    p90Ms: percentile(latencies, 0.9),
     bestMs: latencies.length === 0 ? 0 : Math.min(...latencies),
     underTarget: under,
     underTargetRate: reps.length === 0 ? 0 : under / reps.length,
@@ -464,6 +475,8 @@ export interface SessionCardStat {
   accuracy: number;
   meanMs: number;
   medianMs: number;
+  /** 90th-percentile latency across this card's reps this session. */
+  p90Ms: number;
   worstMs: number;
 }
 
@@ -493,6 +506,7 @@ export function sessionCardStats(reps: readonly SessionRep[]): SessionCardStat[]
       accuracy: (group.length - misses) / group.length,
       meanMs: mean(latencies),
       medianMs: median(latencies),
+      p90Ms: percentile(latencies, 0.9),
       worstMs: Math.max(...latencies),
     });
   }
@@ -501,12 +515,30 @@ export function sessionCardStats(reps: readonly SessionRep[]): SessionCardStat[]
 }
 
 /**
+ * The cutoffs to judge one session's rows against — the session is its own
+ * population, so a slow session flags its own worst cards rather than all of
+ * them. Absolute criteria in, absolute cutoffs out.
+ */
+export function sessionWeakCutoffs(
+  rows: readonly SessionCardStat[],
+  criteria: WeakCriteria,
+): WeakCutoffs {
+  return weakCutoffs(
+    rows.map((row) => ({ recentMeanMs: row.meanMs, recentAccuracy: row.accuracy })),
+    criteria,
+  );
+}
+
+/**
  * Session-scoped weakness: too slow on average, or missed at all beyond the
  * accuracy floor. Deliberately simpler than the all-time `weakLetters`, which
  * judges on the trailing window across every session.
+ *
+ * Pass {@link sessionWeakCutoffs} to judge relative to the session; passing
+ * the raw criteria judges against the fixed targets.
  */
-export function isWeakSessionRow(row: SessionCardStat, criteria: WeakCriteria): boolean {
-  return row.accuracy < criteria.minAccuracy || row.meanMs > criteria.maxAvgLatencyMs;
+export function isWeakSessionRow(row: SessionCardStat, cutoffs: WeakThresholds): boolean {
+  return row.accuracy < cutoffs.minAccuracy || row.meanMs > cutoffs.maxAvgLatencyMs;
 }
 
 /** Every rep that was answered wrong, newest first. */

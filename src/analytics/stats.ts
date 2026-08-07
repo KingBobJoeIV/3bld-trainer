@@ -10,6 +10,9 @@
  * - "mean/median" are over ALL attempts for that item.
  * - "recent" is over the last `recentWindow` attempts (default 20), which is
  *   what weakness detection judges on: what you are bad at *now*.
+ * - Weakness is judged against {@link weakCutoffs}, which in relative mode are
+ *   derived from the rest of the population — "weak" means weak *for you as
+ *   you are today*, not weak against a target you have yet to reach.
  * - Ungraded reps (`correct === null`, used by self-acknowledged pair drills)
  *   count towards latency but not towards accuracy.
  */
@@ -21,6 +24,7 @@ import type {
   RecognitionLog,
   RecognitionMode,
   WeakCriteria,
+  WeakThresholds,
 } from '../storage/types';
 
 // ---------------------------------------------------------------------------
@@ -79,6 +83,90 @@ export function tail<T>(items: readonly T[], n: number): T[] {
 }
 
 // ---------------------------------------------------------------------------
+// Weakness cutoffs
+// ---------------------------------------------------------------------------
+
+/** The bits of an item's stats that weakness is judged on. */
+export interface WeakSample {
+  /** Mean latency over the recent window, in ms. */
+  recentMeanMs: number;
+  /** Accuracy over the recent window, 0..1. */
+  recentAccuracy: number;
+}
+
+/** The thresholds actually applied to one population, plus how they got there. */
+export interface WeakCutoffs extends WeakThresholds {
+  /** True when the population — not the configured targets — set a cutoff. */
+  adjusted: boolean;
+  /** How many items the cutoffs were derived from. */
+  sampleSize: number;
+}
+
+/** Below this many items a percentile means nothing, so we stay absolute. */
+export const MIN_RELATIVE_SAMPLE = 4;
+
+/** Relative mode never aims at more than this share of the population. */
+const MAX_WEAKEST_FRACTION = 0.9;
+
+/**
+ * The thresholds to judge one population of items against.
+ *
+ * Absolute mode (or too little data) gives back exactly the configured
+ * targets. Relative mode pulls each cutoff towards the population, so that
+ * roughly the worst `weakestFraction` of items are flagged:
+ *
+ *     latency  cutoff = max(target, p(1 − weakestFraction) of recent means)
+ *     accuracy cutoff = min(floor,  p(weakestFraction) of recent accuracies)
+ *
+ * The `max`/`min` make relative mode strictly one-sided: a cutoff can only
+ * ever move to be *laxer* than the configured one, never stricter. So an item
+ * already meeting your targets is never called weak merely because its
+ * neighbours are faster — but when the whole population is off target, only
+ * its worst slice is flagged instead of every last item.
+ *
+ * The population is whatever peer group the caller passes: corner letters are
+ * judged against corner letters, pairs against pairs.
+ */
+export function weakCutoffs(
+  samples: readonly WeakSample[],
+  criteria: WeakCriteria,
+): WeakCutoffs {
+  const fraction = Math.min(MAX_WEAKEST_FRACTION, Math.max(0, criteria.weakestFraction));
+  const base: WeakCutoffs = {
+    maxAvgLatencyMs: criteria.maxAvgLatencyMs,
+    minAccuracy: criteria.minAccuracy,
+    adjusted: false,
+    sampleSize: samples.length,
+  };
+  if (!criteria.relative || fraction <= 0 || samples.length < MIN_RELATIVE_SAMPLE) return base;
+
+  const latency = percentile(
+    samples.map((s) => s.recentMeanMs),
+    1 - fraction,
+  );
+  const accuracy = percentile(
+    samples.map((s) => s.recentAccuracy),
+    fraction,
+  );
+  const maxAvgLatencyMs = Math.max(criteria.maxAvgLatencyMs, latency);
+  const minAccuracy = Math.min(criteria.minAccuracy, accuracy);
+  return {
+    maxAvgLatencyMs,
+    minAccuracy,
+    adjusted:
+      maxAvgLatencyMs !== criteria.maxAvgLatencyMs || minAccuracy !== criteria.minAccuracy,
+    sampleSize: samples.length,
+  };
+}
+
+/** The weakness test itself: too slow, or too inaccurate, for these cutoffs. */
+export function isWeakSample(sample: WeakSample, cutoffs: WeakThresholds): boolean {
+  return (
+    sample.recentAccuracy < cutoffs.minAccuracy || sample.recentMeanMs > cutoffs.maxAvgLatencyMs
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Per-letter statistics
 // ---------------------------------------------------------------------------
 
@@ -92,8 +180,14 @@ export interface LetterStats {
   meanMs: number;
   /** Median latency over all attempts, in ms. */
   medianMs: number;
+  /** 90th-percentile latency over all attempts, in ms — the bad-case rep. */
+  p90Ms: number;
   /** Mean latency over the last `recentWindow` attempts, in ms. */
   recentMeanMs: number;
+  /** Median latency over the last `recentWindow` attempts, in ms. */
+  recentMedianMs: number;
+  /** 90th-percentile latency over the last `recentWindow` attempts, in ms. */
+  recentP90Ms: number;
   /** How many of the last `recentWindow` attempts were wrong. */
   recentMisses: number;
   /** How many attempts the "recent" numbers are based on. */
@@ -119,7 +213,10 @@ const EMPTY_LETTER_STATS: LetterStats = {
   accuracy: 1,
   meanMs: 0,
   medianMs: 0,
+  p90Ms: 0,
   recentMeanMs: 0,
+  recentMedianMs: 0,
+  recentP90Ms: 0,
   recentMisses: 0,
   recentCount: 0,
   recentAccuracy: 1,
@@ -165,7 +262,10 @@ export function perLetterStats(
       accuracy: accuracyOf(reps),
       meanMs: mean(latencies),
       medianMs: median(latencies),
+      p90Ms: percentile(latencies, 0.9),
       recentMeanMs: mean(recentLatencies),
+      recentMedianMs: median(recentLatencies),
+      recentP90Ms: percentile(recentLatencies, 0.9),
       recentMisses: recent.filter((r) => r.correct === false).length,
       recentCount: recent.length,
       recentAccuracy: accuracyOf(recent),
@@ -175,31 +275,58 @@ export function perLetterStats(
   return out;
 }
 
+/** Weak letters plus the cutoffs they were judged against. */
+export interface WeakLetterReport {
+  /** Worst-first: failures before slowness, then by latency. */
+  letters: SpeffzLetter[];
+  /** The thresholds actually applied — see {@link weakCutoffs}. */
+  cutoffs: WeakCutoffs;
+}
+
 /**
- * Which letters are weak: recent accuracy below `minAccuracy`, OR recent mean
- * latency above `maxAvgLatencyMs`. Letters with no reps are never weak (you
- * cannot be bad at something you have not tried); use `minAttempts` to require
- * a bit of evidence before judging.
+ * Which letters are weak, and why.
  *
- * Returned worst-first: failures before slowness, then by latency.
+ * A letter is weak when its recent accuracy is below the accuracy cutoff, or
+ * its recent mean latency above the latency cutoff. Those cutoffs come from
+ * {@link weakCutoffs}: your configured targets in absolute mode, or targets
+ * relaxed towards your current times in relative mode, so that a population
+ * that is uniformly off target yields its worst slice rather than all of it.
+ *
+ * Letters with no reps are never weak (you cannot be bad at something you have
+ * not tried); use `minAttempts` to require a bit of evidence before judging.
+ * Only letters that clear `minAttempts` count towards the cutoffs either — the
+ * peer group is the letters actually being judged.
  */
+export function weakLetterReport(
+  stats: Map<SpeffzLetter, LetterStats>,
+  criteria: WeakCriteria,
+  minAttempts = 1,
+): WeakLetterReport {
+  const eligible: { letter: SpeffzLetter; s: LetterStats }[] = [];
+  for (const [letter, s] of stats) {
+    if (s.count < minAttempts || s.recentCount === 0) continue;
+    eligible.push({ letter, s });
+  }
+
+  const cutoffs = weakCutoffs(
+    eligible.map((e) => e.s),
+    criteria,
+  );
+  const weak = eligible.filter((e) => isWeakSample(e.s, cutoffs));
+  weak.sort((a, b) => {
+    if (a.s.recentAccuracy !== b.s.recentAccuracy) return a.s.recentAccuracy - b.s.recentAccuracy;
+    return b.s.recentMeanMs - a.s.recentMeanMs;
+  });
+  return { letters: weak.map((w) => w.letter), cutoffs };
+}
+
+/** {@link weakLetterReport} when only the letters are wanted. */
 export function weakLetters(
   stats: Map<SpeffzLetter, LetterStats>,
   criteria: WeakCriteria,
   minAttempts = 1,
 ): SpeffzLetter[] {
-  const weak: { letter: SpeffzLetter; s: LetterStats }[] = [];
-  for (const [letter, s] of stats) {
-    if (s.count < minAttempts || s.recentCount === 0) continue;
-    const inaccurate = s.recentAccuracy < criteria.minAccuracy;
-    const slow = s.recentMeanMs > criteria.maxAvgLatencyMs;
-    if (inaccurate || slow) weak.push({ letter, s });
-  }
-  weak.sort((a, b) => {
-    if (a.s.recentAccuracy !== b.s.recentAccuracy) return a.s.recentAccuracy - b.s.recentAccuracy;
-    return b.s.recentMeanMs - a.s.recentMeanMs;
-  });
-  return weak.map((w) => w.letter);
+  return weakLetterReport(stats, criteria, minAttempts).letters;
 }
 
 /** Convenience: `perLetterStats` + `weakLetters` in one call. */
@@ -223,7 +350,13 @@ export interface PairStats {
   accuracy: number;
   meanMs: number;
   medianMs: number;
+  /** 90th-percentile latency over all attempts, in ms. */
+  p90Ms: number;
   recentMeanMs: number;
+  /** Median latency over the last `recentWindow` attempts, in ms. */
+  recentMedianMs: number;
+  /** 90th-percentile latency over the last `recentWindow` attempts, in ms. */
+  recentP90Ms: number;
   recentMisses: number;
   recentCount: number;
   recentAccuracy: number;
@@ -258,12 +391,16 @@ export function perPairStats(
   for (const [pair, reps] of grouped) {
     const latencies = reps.map((r) => r.latencyMs);
     const recent = tail(reps, recentWindow);
+    const recentLatencies = recent.map((r) => r.latencyMs);
     out.set(pair, {
       count: reps.length,
       accuracy: accuracyOf(reps),
       meanMs: mean(latencies),
       medianMs: median(latencies),
-      recentMeanMs: mean(recent.map((r) => r.latencyMs)),
+      p90Ms: percentile(latencies, 0.9),
+      recentMeanMs: mean(recentLatencies),
+      recentMedianMs: median(recentLatencies),
+      recentP90Ms: percentile(recentLatencies, 0.9),
       recentMisses: recent.filter((r) => r.correct === false).length,
       recentCount: recent.length,
       recentAccuracy: accuracyOf(recent),
@@ -276,9 +413,10 @@ export function perPairStats(
 /**
  * Which pairs are weak.
  *
- * A drilled pair is weak when its recent accuracy is below `minAccuracy`, its
- * recent mean latency is above `maxAvgLatencyMs`, or it has no word in the
- * dictionary at all (an unassigned pair is the weakest kind of weak).
+ * A drilled pair is weak when its recent accuracy or latency crosses the
+ * cutoffs from {@link weakCutoffs} (which in relative mode are derived from
+ * your other pairs), or when it has no word in the dictionary at all — an
+ * unassigned pair is the weakest kind of weak, whatever the numbers say.
  *
  * Returned worst-first. Only pairs that appear in `pairLogs` are considered —
  * pass the dictionary so missing associations can be spotted.
@@ -290,14 +428,21 @@ export function weakPairsFromLogs(
   minAttempts = 1,
 ): string[] {
   const stats = perPairStats(pairLogs, { recentWindow: criteria.recentWindow });
-  const scored: { pair: string; s: PairStats; missing: boolean }[] = [];
+  const eligible: { pair: string; s: PairStats }[] = [];
   for (const [pair, s] of stats) {
     if (s.count < minAttempts || s.recentCount === 0) continue;
+    eligible.push({ pair, s });
+  }
+
+  const cutoffs = weakCutoffs(
+    eligible.map((e) => e.s),
+    criteria,
+  );
+  const scored: { pair: string; s: PairStats; missing: boolean }[] = [];
+  for (const { pair, s } of eligible) {
     const entry = dictionary[pair];
     const missing = !entry || entry.word.trim().length === 0;
-    const inaccurate = s.recentAccuracy < criteria.minAccuracy;
-    const slow = s.recentMeanMs > criteria.maxAvgLatencyMs;
-    if (missing || inaccurate || slow) scored.push({ pair, s, missing });
+    if (missing || isWeakSample(s, cutoffs)) scored.push({ pair, s, missing });
   }
   scored.sort((a, b) => {
     if (a.missing !== b.missing) return a.missing ? -1 : 1;
@@ -419,6 +564,38 @@ export function localDayKey(timestamp: string): string {
   if (Number.isNaN(d.getTime())) return '';
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** Where a series is now versus where it was, from {@link compareWindows}. */
+export interface WindowTrend {
+  /** Mean of the last `window` values. */
+  recent: number;
+  /** Mean of the `window` values before those. */
+  previous: number;
+  /** `recent − previous`. Negative means the values are falling. */
+  delta: number;
+  /** True when there was a previous window to compare against at all. */
+  comparable: boolean;
+}
+
+/**
+ * Compare the last `window` values against the `window` before them — "is this
+ * letter getting faster?", answered without a chart.
+ *
+ * With nothing to compare against, `previous` mirrors `recent` and `delta` is
+ * 0, so callers can render the numbers unconditionally and use `comparable` to
+ * decide whether the delta means anything.
+ */
+export function compareWindows(values: readonly number[], window: number): WindowTrend {
+  const size = Math.max(1, Math.floor(window));
+  const recentValues = tail(values, size);
+  const previousValues = tail(values.slice(0, Math.max(0, values.length - size)), size);
+  const recent = mean(recentValues);
+  if (previousValues.length === 0) {
+    return { recent, previous: recent, delta: 0, comparable: false };
+  }
+  const previous = mean(previousValues);
+  return { recent, previous, delta: recent - previous, comparable: true };
 }
 
 /**

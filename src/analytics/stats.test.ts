@@ -3,6 +3,7 @@ import { mulberry32 } from '../cube';
 import type { PairAssociation, PairLog, RecognitionLog, WeakCriteria } from '../storage/types';
 import {
   accuracyOf,
+  compareWindows,
   emptyLetterStats,
   formatDuration,
   formatMs,
@@ -17,6 +18,8 @@ import {
   perPairStats,
   stdev,
   tail,
+  weakCutoffs,
+  weakLetterReport,
   weakLetters,
   weakLettersFromLogs,
   weakPairsFromLogs,
@@ -28,7 +31,17 @@ import {
 // Fixtures
 // ---------------------------------------------------------------------------
 
-const CRITERIA: WeakCriteria = { recentWindow: 20, maxAvgLatencyMs: 1000, minAccuracy: 0.9 };
+/** Fixed thresholds — the relative-mode tests opt in explicitly. */
+const CRITERIA: WeakCriteria = {
+  recentWindow: 20,
+  maxAvgLatencyMs: 1000,
+  minAccuracy: 0.9,
+  relative: false,
+  weakestFraction: 0.25,
+};
+
+/** Same thresholds, judged against the population. */
+const RELATIVE: WeakCriteria = { ...CRITERIA, relative: true };
 
 let clock = 0;
 function ts(): string {
@@ -198,6 +211,22 @@ describe('perLetterStats', () => {
     expect(stats.accuracy).toBe(0.5);
   });
 
+  it('reports median and p90 over both lifetime and the recent window', () => {
+    // 1..10 hundred-ms reps, then a 5s stall.
+    const logs = [
+      ...Array.from({ length: 10 }, (_, i) => rec('J', (i + 1) * 100, true)),
+      rec('J', 5000, true),
+    ];
+    const all = perLetterStats(logs, { recentWindow: 20 }).get('J')!;
+    expect(all.medianMs).toBe(600);
+    expect(all.p90Ms).toBe(1000);
+    expect(all.meanMs).toBeGreaterThan(all.medianMs); // the stall drags the mean
+
+    const recent = perLetterStats(logs, { recentWindow: 4 }).get('J')!;
+    expect(recent.recentMedianMs).toBe(950);
+    expect(recent.recentP90Ms).toBeCloseTo(3800);
+  });
+
   it('counts recent misses', () => {
     const stats = perLetterStats([rec('D', 500, false), rec('D', 500, true)]).get('D')!;
     expect(stats.recentMisses).toBe(1);
@@ -208,6 +237,63 @@ describe('perLetterStats', () => {
     const empty = emptyLetterStats();
     expect(empty.count).toBe(0);
     expect(empty.accuracy).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// weakCutoffs
+// ---------------------------------------------------------------------------
+
+describe('weakCutoffs', () => {
+  const sample = (recentMeanMs: number, recentAccuracy = 1) => ({ recentMeanMs, recentAccuracy });
+  /** Eight letters, every one of them well over the 1.0s ceiling. */
+  const allSlow = [1200, 1400, 1600, 1800, 2000, 2200, 2400, 2600].map((ms) => sample(ms));
+
+  it('hands back the configured thresholds in absolute mode', () => {
+    const cutoffs = weakCutoffs(allSlow, CRITERIA);
+    expect(cutoffs.maxAvgLatencyMs).toBe(1000);
+    expect(cutoffs.minAccuracy).toBe(0.9);
+    expect(cutoffs.adjusted).toBe(false);
+  });
+
+  it('raises the latency cutoff to the population percentile in relative mode', () => {
+    const cutoffs = weakCutoffs(allSlow, RELATIVE);
+    // p75 of the eight means, so the slowest quarter is above it.
+    expect(cutoffs.maxAvgLatencyMs).toBe(2250);
+    expect(cutoffs.adjusted).toBe(true);
+    expect(allSlow.filter((s) => s.recentMeanMs > cutoffs.maxAvgLatencyMs)).toHaveLength(2);
+  });
+
+  it('tracks the target: a faster population gets a lower cutoff', () => {
+    const faster = allSlow.map((s) => sample(s.recentMeanMs / 2));
+    expect(weakCutoffs(faster, RELATIVE).maxAvgLatencyMs).toBe(1125);
+  });
+
+  it('is one-sided — it never tightens past the configured thresholds', () => {
+    const mostlyFast = [300, 300, 300, 300, 300, 300, 300, 1500].map((ms) => sample(ms));
+    const cutoffs = weakCutoffs(mostlyFast, RELATIVE);
+    expect(cutoffs.maxAvgLatencyMs).toBe(1000);
+    expect(cutoffs.minAccuracy).toBe(0.9);
+    expect(cutoffs.adjusted).toBe(false);
+  });
+
+  it('lowers the accuracy floor when the whole population misses it', () => {
+    const misses = [0, 0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5].map((acc) => sample(300, acc));
+    const cutoffs = weakCutoffs(misses, RELATIVE);
+    expect(cutoffs.minAccuracy).toBe(0.375);
+    expect(misses.filter((s) => s.recentAccuracy < cutoffs.minAccuracy)).toHaveLength(2);
+  });
+
+  it('stays absolute below MIN_RELATIVE_SAMPLE items', () => {
+    expect(weakCutoffs(allSlow.slice(0, 3), RELATIVE).maxAvgLatencyMs).toBe(1000);
+    expect(weakCutoffs([], RELATIVE).adjusted).toBe(false);
+  });
+
+  it('clamps weakestFraction into range', () => {
+    expect(weakCutoffs(allSlow, { ...RELATIVE, weakestFraction: 0 }).adjusted).toBe(false);
+    expect(weakCutoffs(allSlow, { ...RELATIVE, weakestFraction: 5 }).maxAvgLatencyMs).toBe(
+      weakCutoffs(allSlow, { ...RELATIVE, weakestFraction: 0.9 }).maxAvgLatencyMs,
+    );
   });
 });
 
@@ -273,6 +359,57 @@ describe('weakLetters', () => {
   });
 });
 
+describe('weakLetters — relative mode', () => {
+  const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const;
+  /** Every letter over the ceiling, but progressively worse: 1.2s … 2.6s. */
+  const allSlow = LETTERS.map((letter, i) => rec(letter, 1200 + i * 200, true));
+
+  it('flags only the worst slice when everything is above the ceiling', () => {
+    const stats = perLetterStats(allSlow, { recentWindow: 20 });
+    expect(weakLetters(stats, CRITERIA)).toHaveLength(8); // absolute: all of them
+    expect(weakLetters(stats, RELATIVE)).toEqual(['H', 'G']); // relative: the slowest 25%
+  });
+
+  it('keeps flagging the worst as the whole population speeds up', () => {
+    // Same shape, twice as fast, still over the ceiling — same two letters.
+    const stats = perLetterStats(
+      LETTERS.map((letter, i) => rec(letter, 600 + i * 100, true)),
+      { recentWindow: 20 },
+    );
+    expect(weakLetters(stats, RELATIVE)).toEqual(['H', 'G']);
+  });
+
+  it('reports the cutoffs it judged on', () => {
+    const report = weakLetterReport(perLetterStats(allSlow, { recentWindow: 20 }), RELATIVE);
+    expect(report.cutoffs.maxAvgLatencyMs).toBe(2250);
+    expect(report.cutoffs.sampleSize).toBe(8);
+    expect(report.cutoffs.adjusted).toBe(true);
+  });
+
+  it('only counts letters that clear minAttempts towards the cutoffs', () => {
+    // Eight twice-drilled letters plus a barely-tried outlier.
+    const logs = [...allSlow, ...allSlow.map((r) => rec(r.letter, r.latencyMs, true))];
+    const stats = perLetterStats([...logs, rec('X', 9000, true)], { recentWindow: 20 });
+    // X is judged, and skews the cutoff up so H escapes it.
+    expect(weakLetters(stats, RELATIVE, 1)).toEqual(['X', 'H']);
+    // X is not judged, so the other eight set the cutoff between them.
+    expect(weakLetters(stats, RELATIVE, 2)).toEqual(['H', 'G']);
+  });
+
+  it('still flags a genuinely slow letter among fast ones', () => {
+    const logs = [
+      ...LETTERS.slice(0, 7).map((letter) => rec(letter, 300, true)),
+      rec('H', 1500, true),
+    ];
+    expect(weakLetters(perLetterStats(logs, { recentWindow: 20 }), RELATIVE)).toEqual(['H']);
+  });
+
+  it('leaves an on-target population alone', () => {
+    const logs = LETTERS.map((letter, i) => rec(letter, 200 + i * 20, true));
+    expect(weakLetters(perLetterStats(logs, { recentWindow: 20 }), RELATIVE)).toEqual([]);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Pairs
 // ---------------------------------------------------------------------------
@@ -319,6 +456,25 @@ describe('perPairStats / weakPairsFromLogs', () => {
 
   it('returns nothing for no logs', () => {
     expect(weakPairsFromLogs([], dict, CRITERIA)).toEqual([]);
+  });
+
+  it('judges pairs against the other pairs in relative mode', () => {
+    const pairs = ['AB', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH', 'AI'];
+    const words = Object.fromEntries(
+      pairs.map((p) => [p, { pair: p, word: 'word', createdAt: '', updatedAt: '' }]),
+    );
+    // Every pair over the 1.0s ceiling, 1.2s … 2.6s.
+    const logs = pairs.map((p, i) => pair(p, 1200 + i * 200, true));
+    expect(weakPairsFromLogs(logs, words, CRITERIA)).toHaveLength(8);
+    expect(weakPairsFromLogs(logs, words, RELATIVE)).toEqual(['AI', 'AH']);
+  });
+
+  it('still flags a word-less pair however fast it is', () => {
+    const logs = [
+      ...['AB', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH'].map((p) => pair(p, 2000, true)),
+      pair('QQ', 100, true, { pair: 'QQ' }),
+    ];
+    expect(weakPairsFromLogs(logs, dict, RELATIVE)).toContain('QQ');
   });
 });
 
@@ -433,6 +589,32 @@ describe('movingAverage', () => {
 
   it('copies the input for windows below 2', () => {
     expect(movingAverage([1, 2], 1)).toEqual([1, 2]);
+  });
+});
+
+describe('compareWindows', () => {
+  it('compares the last window against the one before it', () => {
+    const trend = compareWindows([1000, 1000, 600, 600], 2);
+    expect(trend.previous).toBe(1000);
+    expect(trend.recent).toBe(600);
+    expect(trend.delta).toBe(-400);
+    expect(trend.comparable).toBe(true);
+  });
+
+  it('compares against a short previous window when that is all there is', () => {
+    const trend = compareWindows([900, 500, 500], 2);
+    expect(trend.previous).toBe(900);
+    expect(trend.recent).toBe(500);
+    expect(trend.comparable).toBe(true);
+  });
+
+  it('reports nothing to compare with a single window or less', () => {
+    const trend = compareWindows([500, 700], 2);
+    expect(trend.recent).toBe(600);
+    expect(trend.previous).toBe(600);
+    expect(trend.delta).toBe(0);
+    expect(trend.comparable).toBe(false);
+    expect(compareWindows([], 5).comparable).toBe(false);
   });
 });
 

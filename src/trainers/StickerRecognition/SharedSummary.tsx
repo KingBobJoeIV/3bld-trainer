@@ -25,6 +25,7 @@ import {
   missedReps,
   pieceTypeLabel,
   sessionCardStats,
+  sessionWeakCutoffs,
   summarizeSession,
 } from './shared';
 import './recognition.css';
@@ -71,19 +72,22 @@ export function SessionSummary({
     [reps, targetMs],
   );
 
-  const rows = useMemo<ResultsRow[]>(
-    () =>
-      cards.map((card) => ({
-        key: card.key,
-        label: cardLabel(card),
-        sublabel: stickerToPieceName(card.letter, card.pieceType),
-        count: card.count,
-        meanMs: card.meanMs,
-        accuracy: card.accuracy,
-        weak: isWeakSessionRow(card, criteria),
-      })),
-    [cards, criteria],
-  );
+  const rows = useMemo<ResultsRow[]>(() => {
+    // Weak *for this session*: when every card was slow, flag the worst of them
+    // rather than the whole table.
+    const cutoffs = sessionWeakCutoffs(cards, criteria);
+    return cards.map((card) => ({
+      key: card.key,
+      label: cardLabel(card),
+      sublabel: stickerToPieceName(card.letter, card.pieceType),
+      count: card.count,
+      meanMs: card.meanMs,
+      medianMs: card.medianMs,
+      p90Ms: card.p90Ms,
+      accuracy: card.accuracy,
+      weak: isWeakSessionRow(card, cutoffs),
+    }));
+  }, [cards, criteria]);
 
   const onKey = useCallback(
     (event: KeyboardEvent) => {
@@ -146,6 +150,11 @@ export function SessionSummary({
             label="median"
             tone={summary.medianMs <= targetMs ? 'tone-good' : 'tone-bad'}
           />
+          <Headline
+            value={formatMs(summary.p90Ms)}
+            label="p90"
+            tone={summary.p90Ms <= targetMs ? 'tone-good' : 'tone-bad'}
+          />
           <Headline value={formatMs(summary.bestMs)} label="best" />
           <Headline
             value={formatPercent(summary.underTargetRate)}
@@ -179,7 +188,14 @@ export function SessionSummary({
         <ResultsTable
           rows={rows}
           sortBy="meanMs"
-          headings={{ label: 'sticker', count: 'n', meanMs: 'mean', accuracy: 'acc' }}
+          headings={{
+            label: 'sticker',
+            count: 'n',
+            meanMs: 'mean',
+            medianMs: 'median',
+            p90Ms: 'p90',
+            accuracy: 'acc',
+          }}
           emptyMessage="No cards were answered."
         />
       </section>

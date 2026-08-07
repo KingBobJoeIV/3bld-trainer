@@ -35,6 +35,10 @@ export interface ResultsRow {
   count?: number | null;
   /** Mean/typical latency in ms. */
   meanMs?: number | null;
+  /** Median latency in ms. Its column appears only when some row has one. */
+  medianMs?: number | null;
+  /** 90th-percentile latency in ms. Column appears only when some row has one. */
+  p90Ms?: number | null;
   /** Accuracy 0..1. */
   accuracy?: number | null;
   /** Highlight the row and append the weak marker. */
@@ -46,7 +50,15 @@ export interface ResultsRow {
 }
 
 /** Which numeric column to sort on. `'none'` keeps the given order. */
-export type ResultsSort = 'none' | 'label' | 'count' | 'meanMs' | 'accuracy' | 'weak';
+export type ResultsSort =
+  | 'none'
+  | 'label'
+  | 'count'
+  | 'meanMs'
+  | 'medianMs'
+  | 'p90Ms'
+  | 'accuracy'
+  | 'weak';
 
 export interface ResultsTableProps {
   rows: ResultsRow[];
@@ -54,8 +66,19 @@ export interface ResultsTableProps {
   sortBy?: ResultsSort;
   /** Default: slowest/least accurate first for numeric sorts. */
   descending?: boolean;
-  /** Column headings. Pass `null` for a column to hide it. */
-  headings?: { label?: string; count?: string | null; meanMs?: string | null; accuracy?: string | null; extra?: string | null };
+  /**
+   * Column headings. Pass `null` for a column to hide it. `medianMs`/`p90Ms`
+   * are opt-in: their columns appear only when rows carry those values.
+   */
+  headings?: {
+    label?: string;
+    count?: string | null;
+    meanMs?: string | null;
+    medianMs?: string | null;
+    p90Ms?: string | null;
+    accuracy?: string | null;
+    extra?: string | null;
+  };
   /** Marker appended to weak rows. Default `'← weak'`. */
   weakLabel?: string;
   /** Shown instead of the table when `rows` is empty. */
@@ -74,6 +97,10 @@ function compare(a: ResultsRow, b: ResultsRow, sortBy: ResultsSort): number {
       return (a.count ?? 0) - (b.count ?? 0);
     case 'meanMs':
       return (a.meanMs ?? 0) - (b.meanMs ?? 0);
+    case 'medianMs':
+      return (a.medianMs ?? 0) - (b.medianMs ?? 0);
+    case 'p90Ms':
+      return (a.p90Ms ?? 0) - (b.p90Ms ?? 0);
     case 'accuracy':
       return (a.accuracy ?? 0) - (b.accuracy ?? 0);
     case 'weak':
@@ -97,6 +124,8 @@ export function ResultsTable({
 }: ResultsTableProps) {
   const showCount = headings?.count !== null;
   const showMean = headings?.meanMs !== null;
+  const showMedian = headings?.medianMs !== null && rows.some((r) => r.medianMs != null);
+  const showP90 = headings?.p90Ms !== null && rows.some((r) => r.p90Ms != null);
   const showAccuracy = headings?.accuracy !== null;
   const showExtra = headings?.extra !== null && rows.some((r) => r.extra !== undefined);
 
@@ -120,6 +149,8 @@ export function ResultsTable({
           <th scope="col">{headings?.label ?? ''}</th>
           {showCount ? <th scope="col" className="num">{headings?.count ?? 'n'}</th> : null}
           {showMean ? <th scope="col" className="num">{headings?.meanMs ?? 'time'}</th> : null}
+          {showMedian ? <th scope="col" className="num">{headings?.medianMs ?? 'med'}</th> : null}
+          {showP90 ? <th scope="col" className="num">{headings?.p90Ms ?? 'p90'}</th> : null}
           {showAccuracy ? <th scope="col" className="num">{headings?.accuracy ?? 'acc'}</th> : null}
           {showExtra ? <th scope="col">{headings?.extra ?? ''}</th> : null}
           <th scope="col" className="results__flagcol" />
@@ -143,6 +174,12 @@ export function ResultsTable({
               <td className="num mono">
                 {row.meanMs === null || row.meanMs === undefined ? '–' : formatMs(row.meanMs)}
               </td>
+            ) : null}
+            {showMedian ? (
+              <td className="num mono">{row.medianMs == null ? '–' : formatMs(row.medianMs)}</td>
+            ) : null}
+            {showP90 ? (
+              <td className="num mono">{row.p90Ms == null ? '–' : formatMs(row.p90Ms)}</td>
             ) : null}
             {showAccuracy ? (
               <td className="num mono">

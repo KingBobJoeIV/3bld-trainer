@@ -230,8 +230,9 @@
 }
 
 .recog-tables {
+  /* Wide enough for letter + reps + mean + median + p90 + acc + recent. */
+  grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
   gap: 20px;
   align-items: start;
 }
@@ -240,4 +241,85 @@
 .recog-extra {
   white-space: nowrap;
   font-size: 0.78rem;
+}
+
+/* Letter drill-down --------------------------------------------------------
+   Nested inside a table's panel, so it reads as an expansion of the row that
+   was clicked rather than as a separate screen. */
+
+.recog-detail {
+  margin-top: 14px;
+  border-color: var(--line-strong);
+  background: var(--bg-raised);
+}
+
+.recog-detail__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.recog-detail__flag {
+  color: var(--bad);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.recog-detail__subtitle {
+  margin: 14px 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
+}
+
+.recog-detail__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 26px;
+  margin-top: 8px;
+}
+
+.recog-detail__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.recog-detail__value {
+  font-family: var(--font-mono);
+  font-size: 1.15rem;
+}
+
+.recog-detail__label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
+}
+
+.recog-detail__charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.recog-detail__chart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.recog-detail__chart .sparkline {
+  width: 100%;
+  height: auto;
+}
+
+.recog-detail__range {
+  font-size: 0.75rem;
 }

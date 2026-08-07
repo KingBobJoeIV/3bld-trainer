@@ -37,7 +37,7 @@ import {
   perLetterStats,
   perPairStats,
   tail,
-  weakLetters,
+  weakLetterReport,
   weakPairsFromLogs,
 } from '../../analytics';
 import type { DeepLink } from '../Bottleneck/bottleneck';
@@ -212,9 +212,17 @@ function recognitionCandidate(
     mode: 'sticker-recognition',
     recentWindow: criteria.recentWindow,
   });
-  const weak = weakLetters(stats, criteria, MIN_LETTER_ATTEMPTS).slice(0, MAX_LETTERS);
+  const report = weakLetterReport(stats, criteria, MIN_LETTER_ATTEMPTS);
+  const weak = report.letters.slice(0, MAX_LETTERS);
   if (weak.length === 0) {
-    return { kind, label, why: `no ${pieceType} letter is off target right now` };
+    return {
+      kind,
+      label,
+      // Only claim "on target" when the target is what we actually judged on.
+      why: report.cutoffs.adjusted
+        ? `no ${pieceType} letter stands out from the rest right now`
+        : `no ${pieceType} letter is off target right now`,
+    };
   }
 
   const picked = weak.map((l) => stats.get(l)!);

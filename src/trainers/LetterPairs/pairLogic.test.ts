@@ -35,7 +35,13 @@ import type { DictionaryRow, SessionRep } from './pairLogic';
 // Fixtures
 // ---------------------------------------------------------------------------
 
-const CRITERIA: WeakCriteria = { recentWindow: 20, maxAvgLatencyMs: 1000, minAccuracy: 0.9 };
+const CRITERIA: WeakCriteria = {
+  recentWindow: 20,
+  maxAvgLatencyMs: 1000,
+  minAccuracy: 0.9,
+  relative: false,
+  weakestFraction: 0.25,
+};
 
 let clock = 0;
 function ts(): string {
