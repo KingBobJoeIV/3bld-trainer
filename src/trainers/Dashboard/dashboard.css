@@ -1,0 +1,223 @@
+/** Weekend-progress dashboard. Everything is scoped under `.db`. */
+
+.db .drill__body {
+  align-items: stretch;
+  justify-content: flex-start;
+  width: min(1060px, 100%);
+  gap: 20px;
+}
+
+.db__ranges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.db__rangelabel {
+  font-size: 0.7rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  margin-right: 4px;
+}
+
+.db__range {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  font-size: 0.85rem;
+}
+
+.db__range.is-active {
+  border-color: var(--accent);
+  background: var(--bg-panel);
+  color: var(--accent);
+}
+
+/* --------------------------------------------------------------------------
+   Metric rows
+   -------------------------------------------------------------------------- */
+
+.db__metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.db__metric {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1.2fr) 7.5rem 7rem 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 18px;
+  background: var(--bg-panel);
+}
+
+.db__metriclabel {
+  font-size: 0.92rem;
+  font-weight: 550;
+}
+
+.db__metricsub {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--text-faint);
+}
+
+.db__big {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.7rem;
+  font-weight: 650;
+  line-height: 1;
+  text-align: right;
+}
+
+.db__big.is-empty {
+  color: var(--text-faint);
+  font-size: 1.2rem;
+}
+
+.db__delta {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+.db__deltalabel {
+  display: block;
+  font-size: 0.65rem;
+  color: var(--text-faint);
+}
+
+.db__spark {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.db__hint {
+  font-size: 0.8rem;
+  color: var(--text-faint);
+}
+
+.db__hintlink {
+  font-size: 0.78rem;
+  padding: 3px 10px;
+}
+
+/* --------------------------------------------------------------------------
+   Milestones
+   -------------------------------------------------------------------------- */
+
+.db__stones {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.db__stones th,
+.db__stones td {
+  padding: 6px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.db__stones thead th {
+  font-size: 0.66rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  font-weight: 500;
+}
+
+.db__stones td.num,
+.db__stones th.num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.db__stones tr.is-met {
+  background: rgba(74, 222, 128, 0.07);
+}
+
+.db__goal {
+  font-family: var(--font-mono);
+  font-weight: 650;
+}
+
+.db__state {
+  width: 2rem;
+  text-align: center;
+  font-family: var(--font-mono);
+}
+
+.db__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 20px;
+}
+
+/* --------------------------------------------------------------------------
+   Session log
+   -------------------------------------------------------------------------- */
+
+.db__session {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.db__session th,
+.db__session td {
+  padding: 5px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.db__session thead th {
+  font-size: 0.66rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  font-weight: 500;
+  font-family: var(--font-sans);
+}
+
+.db__session td.num {
+  text-align: right;
+}
+
+.db__session .db__errors {
+  font-family: var(--font-sans);
+  color: var(--text-faint);
+  font-size: 0.78rem;
+  white-space: normal;
+}
+
+.db__empty {
+  color: var(--text-faint);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 720px) {
+  .db__metric {
+    grid-template-columns: 1fr auto;
+    row-gap: 6px;
+  }
+  .db__spark {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}

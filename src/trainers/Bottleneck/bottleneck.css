@@ -1,0 +1,245 @@
+/**
+ * Bottleneck analysis screen. All selectors are nested under `.bn` so nothing
+ * here can leak into another trainer.
+ */
+
+.bn .drill__body {
+  align-items: stretch;
+  justify-content: flex-start;
+  width: min(1100px, 100%);
+  gap: 20px;
+}
+
+.bn__windows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bn__windowlabel {
+  font-size: 0.7rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  margin-right: 4px;
+}
+
+.bn__window {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  font-size: 0.85rem;
+}
+
+.bn__window.is-active {
+  border-color: var(--accent);
+  background: var(--bg-panel);
+  color: var(--accent);
+}
+
+/* --------------------------------------------------------------------------
+   The verdict panel
+   -------------------------------------------------------------------------- */
+
+.bn__verdict {
+  border-left: 3px solid var(--bad);
+}
+
+.bn__verdict.is-good {
+  border-left-color: var(--good);
+}
+.bn__verdict.is-warn {
+  border-left-color: var(--warn);
+}
+
+.bn__headline {
+  font-size: clamp(1.25rem, 3.4vw, 1.85rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.bn__evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.92rem;
+  color: var(--text-dim);
+}
+
+.bn__evidence li::before {
+  content: '· ';
+  color: var(--text-faint);
+}
+
+.bn__recommend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.bn__recommendtext {
+  flex: 1;
+  min-width: 16ch;
+  font-size: 0.95rem;
+}
+
+.bn__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bn__hash {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-faint);
+  word-break: break-all;
+}
+
+/* --------------------------------------------------------------------------
+   Skill cards
+   -------------------------------------------------------------------------- */
+
+.bn__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(258px, 1fr));
+  gap: 12px;
+}
+
+.bn__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px 16px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.bn__card.is-good {
+  border-top-color: var(--good);
+}
+.bn__card.is-warn {
+  border-top-color: var(--warn);
+}
+.bn__card.is-needs-work {
+  border-top-color: var(--bad);
+}
+.bn__card.is-insufficient {
+  border-style: dashed;
+  border-top-style: solid;
+}
+
+.bn__cardhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bn__cardtitle {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.bn__pill {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.09em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
+
+.bn__metric {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bn__value {
+  font-size: 1.85rem;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.bn__target {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.bn__trend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 24px;
+}
+
+.bn__samples {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-faint);
+}
+
+.bn__cardnote {
+  font-size: 0.82rem;
+  color: var(--text-dim);
+  flex: 1;
+}
+
+.bn__cardlink {
+  align-self: flex-start;
+  font-size: 0.8rem;
+  padding: 5px 11px;
+}
+
+/* --------------------------------------------------------------------------
+   Detail
+   -------------------------------------------------------------------------- */
+
+.bn__detail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 20px;
+}
+
+.bn__empty {
+  color: var(--text-dim);
+  font-size: 0.95rem;
+}
+
+.bn__todo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bn__todo li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.88rem;
+}
+
+.bn__todo li:last-child {
+  border-bottom: none;
+}
+
+.bn__todoname {
+  flex: 1;
+  color: var(--text-dim);
+}

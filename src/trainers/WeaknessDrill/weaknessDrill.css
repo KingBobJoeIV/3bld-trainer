@@ -1,0 +1,139 @@
+/** "Train my weaknesses". Everything is scoped under `.wd`. */
+
+.wd .drill__body {
+  align-items: stretch;
+  justify-content: flex-start;
+  width: min(880px, 100%);
+  gap: 18px;
+}
+
+.wd__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.wd__lede {
+  font-size: 0.9rem;
+  color: var(--text-dim);
+  max-width: 62ch;
+}
+
+.wd__list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wd__item {
+  display: grid;
+  grid-template-columns: 2.2rem 1fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent-dim);
+  border-radius: var(--radius);
+}
+
+.wd__item.is-done {
+  border-left-color: var(--good);
+  opacity: 0.62;
+}
+
+.wd__item.is-started {
+  border-left-color: var(--warn);
+}
+
+.wd__rank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 1.1rem;
+  color: var(--good);
+}
+
+.wd__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.wd__title {
+  font-size: 1.02rem;
+  font-weight: 600;
+}
+
+.wd__item.is-done .wd__title {
+  text-decoration: line-through;
+  text-decoration-color: var(--text-faint);
+}
+
+.wd__reason {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--text-dim);
+}
+
+.wd__score {
+  font-size: 0.72rem;
+  color: var(--text-faint);
+}
+
+.wd__action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wd__hash {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-faint);
+  word-break: break-all;
+}
+
+/* --------------------------------------------------------------------------
+   Empty state / skipped list
+   -------------------------------------------------------------------------- */
+
+.wd__empty {
+  font-size: 0.95rem;
+  color: var(--text-dim);
+  max-width: 66ch;
+}
+
+.wd__skipped {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+}
+
+.wd__skipped li {
+  display: flex;
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-faint);
+}
+
+.wd__skipped li:last-child {
+  border-bottom: none;
+}
+
+.wd__skippedname {
+  min-width: 14rem;
+  color: var(--text-dim);
+}
+
+.wd__starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

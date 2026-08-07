@@ -1,0 +1,327 @@
+/**
+ * Styles for the shared memo attempt (used by Memo, Sub30 and Accuracy sets).
+ * Tokens only — no literal colours. Motion is limited to the one thing that
+ * genuinely needs to grab attention: the over-target timer.
+ */
+
+.ma {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+}
+
+.ma__idle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 48px 0;
+  text-align: center;
+}
+
+.ma__idletitle {
+  font-size: 1.6rem;
+  font-weight: 600;
+}
+
+.ma__idlesub {
+  color: var(--text-dim);
+  font-size: 0.95rem;
+}
+
+/* --- memo phase --------------------------------------------------------- */
+
+.ma__scramble {
+  font-family: var(--font-mono);
+  font-size: clamp(1.1rem, 2.6vw, 1.7rem);
+  letter-spacing: 0.06em;
+  text-align: center;
+  max-width: 46ch;
+  line-height: 1.6;
+}
+
+.ma__timer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 18px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-lg);
+}
+
+.ma__timer.is-over {
+  border-color: var(--bad);
+  box-shadow: 0 0 14px -2px var(--bad);
+  animation: ma-pulse 0.9s ease-in-out infinite;
+}
+
+.ma__timer.is-over .timer__value {
+  color: var(--bad);
+}
+
+@keyframes ma-pulse {
+  0%,
+  100% {
+    border-color: var(--bad);
+  }
+  50% {
+    border-color: var(--line);
+  }
+}
+
+.ma__timertarget {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.ma__mark {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--accent);
+}
+
+.ma__hint {
+  color: var(--text-faint);
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.ma__debug {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--text-faint);
+  opacity: 0.5;
+  text-align: center;
+  max-width: 60ch;
+}
+
+/* --- retention delay ---------------------------------------------------- */
+
+.ma__delay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 72px 0;
+}
+
+.ma__count {
+  font-family: var(--font-mono);
+  font-size: clamp(3rem, 12vw, 6rem);
+  line-height: 1;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- recall ------------------------------------------------------------- */
+
+.ma__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(560px, 100%);
+}
+
+.ma__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ma__fieldlabel {
+  font-size: 0.78rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.ma__input {
+  font-family: var(--font-mono);
+  font-size: 1.35rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  padding: 12px 14px;
+}
+
+/* --- result ------------------------------------------------------------- */
+
+.ma__result {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: min(760px, 100%);
+}
+
+.ma__banner {
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  font-weight: 600;
+  text-align: center;
+}
+
+.ma__banner--good {
+  border-color: var(--good);
+  color: var(--good);
+}
+
+.ma__banner--bad {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.ma__banner--warn {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.ma__line {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  text-align: center;
+  color: var(--text);
+}
+
+.ma__section {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ma__sectionhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ma__sectiontitle {
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+/* --- diff --------------------------------------------------------------- */
+
+.ma__diff {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ma__cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 2.1em;
+  padding: 3px 4px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  font-family: var(--font-mono);
+  line-height: 1.25;
+}
+
+.ma__cellgot {
+  font-size: 1rem;
+}
+
+.ma__cellexp {
+  font-size: 0.72rem;
+  color: var(--text-faint);
+}
+
+.ma__cell--ok .ma__cellgot {
+  color: var(--good);
+}
+
+.ma__cell--wrong,
+.ma__cell--swapped {
+  border-color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+}
+
+.ma__cell--wrong .ma__cellgot,
+.ma__cell--swapped .ma__cellgot {
+  color: var(--bad);
+}
+
+.ma__cell--missing {
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+}
+
+.ma__cell--missing .ma__cellgot {
+  color: var(--warn);
+}
+
+.ma__cell--extra {
+  border-color: var(--warn);
+  border-style: dashed;
+}
+
+.ma__cell--extra .ma__cellgot {
+  color: var(--warn);
+}
+
+.ma__pairs {
+  font-family: var(--font-mono);
+  font-size: 1.1rem;
+  letter-spacing: 0.06em;
+  word-spacing: 0.35em;
+}
+
+.ma__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 0.82rem;
+  color: var(--text-dim);
+}
+
+.ma__meta b {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ma__warn {
+  color: var(--warn);
+  font-size: 0.9rem;
+}
+
+.ma__errors {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+  color: var(--bad);
+}
+
+.ma__errors li::before {
+  content: '· ';
+  color: var(--text-faint);
+}
+
+.ma__row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+}

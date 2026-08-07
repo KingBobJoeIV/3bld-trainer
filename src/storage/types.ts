@@ -1,0 +1,219 @@
+/**
+ * =============================================================================
+ * Storage record types
+ * =============================================================================
+ *
+ * Every persisted record in the app is defined here. These shapes are the
+ * contract between the shared infrastructure and the individual trainer
+ * modules — treat them as frozen. If a trainer needs an extra field, add it as
+ * an OPTIONAL property so older records stay valid.
+ *
+ * Conventions:
+ * - `id`        — `crypto.randomUUID()`, unique per record.
+ * - `timestamp` — ISO 8601 string (`new Date().toISOString()`).
+ * - Durations   — milliseconds (`...Ms`) unless the name says `...Sec`.
+ * - Letters     — Speffz letters `A`..`X` (see `src/cube`).
+ * - Pairs       — two Speffz letters, uppercase, no separator, e.g. `"KR"`.
+ */
+
+import type { PieceType, SpeffzLetter } from '../cube';
+
+// ---------------------------------------------------------------------------
+// Recognition
+// ---------------------------------------------------------------------------
+
+/** Which recognition drill produced a {@link RecognitionLog}. */
+export type RecognitionMode = 'sticker-recognition' | 'reverse-recognition';
+
+/**
+ * One recognition rep.
+ *
+ * - `sticker-recognition` — a sticker is shown, the user types the letter.
+ * - `reverse-recognition` — a letter is shown, the user clicks the sticker.
+ */
+export interface RecognitionLog {
+  id: string;
+  timestamp: string;
+  mode: RecognitionMode;
+  pieceType: PieceType;
+  /** The letter that was being drilled (the *correct* answer). */
+  letter: SpeffzLetter;
+  latencyMs: number;
+  correct: boolean;
+  /** What the user actually answered, when it differed (or always, if you like). */
+  answerLetter?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Letter pairs
+// ---------------------------------------------------------------------------
+
+/** A user-authored word/image for a letter pair. */
+export interface PairAssociation {
+  /** Two uppercase Speffz letters, e.g. `"KR"`. */
+  pair: string;
+  /** The memo word/image, e.g. `"kangaroo"`. */
+  word: string;
+  /** Optional extra detail (scene, sound, disambiguation). */
+  note?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Which pair drill produced a {@link PairLog}. */
+export type PairDrillDirection =
+  | 'pair-to-word'
+  | 'word-to-pair'
+  | 'rapid'
+  | 'sequence'
+  | 'encoding';
+
+/** One letter-pair rep. */
+export interface PairLog {
+  id: string;
+  timestamp: string;
+  /** Two uppercase Speffz letters, e.g. `"KR"`. */
+  pair: string;
+  direction: PairDrillDirection;
+  latencyMs: number;
+  /** `null` means the rep was self-acknowledged and is deliberately ungraded. */
+  correct: boolean | null;
+  /** Whether the pair dictionary had an association for this pair at rep time. */
+  hadAssociation: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Tracing
+// ---------------------------------------------------------------------------
+
+/** Scope of a tracing rep. */
+export type TraceScope = 'corner' | 'edge' | 'full';
+
+/** One tracing rep (scramble in, target sequence out). */
+export interface TraceLog {
+  id: string;
+  timestamp: string;
+  scramble: string;
+  pieceType: TraceScope;
+  /**
+   * Display form of the correct memo, e.g. `"KRBTNF"` for a corner drill or
+   * `"KRBTNF | DGJWLP"` for a full one. Use `cornerTargets`/`edgeTargets` for
+   * anything you need to parse.
+   */
+  targets: string;
+  /** Correct corner memo, letters only, no separators. Empty for edge-only drills. */
+  cornerTargets: string;
+  /** Correct edge memo, letters only, no separators. Empty for corner-only drills. */
+  edgeTargets: string;
+  /** Exactly what the user submitted (raw-ish; letters only is fine). */
+  answer: string;
+  /** True only for a perfect answer. */
+  correct: boolean;
+  /** 0..1, from `gradeSequence`. */
+  accuracy: number;
+  totalTimeMs: number;
+  /** Optional per-target split times, same length as the correct target list. */
+  perTargetMs?: number[];
+  /** Number of correct targets expected (corners + edges). */
+  targetCount: number;
+  cycleBreaks: number;
+}
+
+// ---------------------------------------------------------------------------
+// Memo
+// ---------------------------------------------------------------------------
+
+/** Which memo drill produced a {@link MemoLog}. */
+export type MemoMode = 'memo' | 'sub30' | 'accuracy-set';
+
+/** Which pieces a memo attempt covered. */
+export type MemoScope = 'corner' | 'edge' | 'full';
+
+/** One full memo attempt: memorise, wait out a retention delay, recall. */
+export interface MemoLog {
+  id: string;
+  timestamp: string;
+  mode: MemoMode;
+  scope: MemoScope;
+  scramble: string;
+  cornerTargets: string;
+  edgeTargets: string;
+  cornerTargetCount: number;
+  edgeTargetCount: number;
+  /** Time spent on corner memo, or `null` when corners were out of scope. */
+  cornerMemoTimeMs: number | null;
+  /** Time spent on edge memo, or `null` when edges were out of scope. */
+  edgeMemoTimeMs: number | null;
+  totalMemoTimeMs: number;
+  /** How long the user had to hold the memo before recall, in seconds. */
+  retentionDelaySec: number;
+  recallAnswer: string;
+  /** 0..1 over all in-scope targets. */
+  recallAccuracy: number;
+  perfectRecall: boolean;
+  /** Human-readable mistakes, e.g. `"edge pair DG recalled as DB"`. */
+  errors: string[];
+  /** Goal time for timed modes (`sub30`), in seconds. */
+  targetTimeSec?: number | null;
+  /** Whether the goal time was met. `null` when there was no goal. */
+  metTarget?: boolean | null;
+  /** Groups the attempts of one `accuracy-set` session together. */
+  sessionId?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+/** Thresholds that decide when a letter or pair counts as "weak". */
+export interface WeakCriteria {
+  /** How many recent attempts to judge on. */
+  recentWindow: number;
+  /** Above this mean latency (ms) over the recent window, the item is weak. */
+  maxAvgLatencyMs: number;
+  /** Below this accuracy (0..1) over the recent window, the item is weak. */
+  minAccuracy: number;
+}
+
+/** Progress through a speed-ladder style drill. */
+export interface SpeedLadder {
+  level: number;
+  streak: number;
+}
+
+/** Global, user-editable app settings. */
+export interface Settings {
+  cornerBuffer: SpeffzLetter;
+  edgeBuffer: SpeffzLetter;
+  /** Seconds to hold a memo before recall is allowed. */
+  retentionDelaySec: number;
+  /** Per-rep goal for recognition drills, in ms. */
+  recognitionTargetMs: number;
+  /** Per-rep goal for pair drills, in ms. */
+  pairTargetMs: number;
+  /** Goal for a full memo, in seconds. */
+  memoTargetSec: number;
+  weakCriteria: WeakCriteria;
+  speedLadder: SpeedLadder;
+  /** Show the correct trace after a tracing rep. */
+  revealTraceAfter: boolean;
+  /** Surface extra diagnostics (raw state, timings, seeds). */
+  debugMode: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Weak pair queue
+// ---------------------------------------------------------------------------
+
+/** Why a pair entered the weak queue. */
+export type WeakPairReason = 'manual' | 'slow' | 'failed';
+
+/** A pair flagged for extra drilling. */
+export interface WeakPairEntry {
+  /** Two uppercase Speffz letters, e.g. `"KR"`. */
+  pair: string;
+  addedAt: string;
+  reason: WeakPairReason;
+  /** ISO timestamp once cleared; `null`/absent while still active. */
+  resolvedAt?: string | null;
+}

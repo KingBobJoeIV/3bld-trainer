@@ -1,0 +1,179 @@
+/**
+ * =============================================================================
+ * All-time recognition stats — shared by both recognition trainers
+ * =============================================================================
+ *
+ * The "A: 0.31s 100% / N: 1.37s 82% ← weak" view, per piece type, for one
+ * recognition mode. Live: it re-renders as reps land.
+ *
+ * Every weak table also offers a one-click drill of exactly those letters, via
+ * the router's query contract (`?type=corner&weak=1`), so the loop from
+ * "these are slow" to "drilling them" is a single keystroke.
+ */
+
+import { useCallback, useMemo } from 'react';
+import {
+  formatMs,
+  formatPercent,
+  mean,
+  perLetterStats,
+  weakLetters,
+} from '../../analytics';
+import type { LetterStats } from '../../analytics';
+import { Keycap, ResultsTable, useDrillKeys, useHelp } from '../../components';
+import type { ResultsRow } from '../../components';
+import { navigate, navigateHome } from '../../app/router';
+import type { PieceType, SpeffzLetter } from '../../cube';
+import { stickerToPieceName } from '../../cube';
+import type { RecognitionMode } from '../../storage';
+import { useRecognitionLogs, useSettings } from '../../storage';
+import './recognition.css';
+
+function StatsTable({
+  pieceType,
+  mode,
+  onDrillWeak,
+}: {
+  pieceType: PieceType;
+  mode: RecognitionMode;
+  onDrillWeak: (pieceType: PieceType, letters: SpeffzLetter[]) => void;
+}) {
+  const logs = useRecognitionLogs();
+  const settings = useSettings();
+  const criteria = settings.weakCriteria;
+
+  const { rows, weak, total, meanMs, accuracy } = useMemo(() => {
+    const stats = perLetterStats(logs, {
+      mode,
+      pieceType,
+      recentWindow: criteria.recentWindow,
+    });
+    const weakList = weakLetters(stats, criteria);
+    const weakSet = new Set(weakList);
+
+    const entries = [...stats.entries()].sort(([a], [b]) => a.localeCompare(b));
+    const built: ResultsRow[] = entries.map(([letter, s]: [SpeffzLetter, LetterStats]) => ({
+      key: letter,
+      label: letter,
+      sublabel: stickerToPieceName(letter, pieceType),
+      count: s.count,
+      meanMs: s.meanMs,
+      accuracy: s.accuracy,
+      weak: weakSet.has(letter),
+      extra: (
+        <span
+          className="mono dim recog-extra"
+          title={`Last ${s.recentCount} reps: mean ${formatMs(s.recentMeanMs)}, ${s.recentMisses} wrong`}
+        >
+          ↻{formatMs(s.recentMeanMs)}
+          {s.recentMisses > 0 ? ` ✗${s.recentMisses}` : ''}
+        </span>
+      ),
+    }));
+
+    const counts = entries.reduce((sum, [, s]) => sum + s.count, 0);
+    return {
+      rows: built,
+      weak: weakList,
+      total: counts,
+      meanMs: mean(entries.flatMap(([, s]) => Array(s.count).fill(s.meanMs) as number[])),
+      accuracy:
+        counts === 0
+          ? 1
+          : entries.reduce((sum, [, s]) => sum + s.accuracy * s.count, 0) / counts,
+    };
+  }, [criteria, logs, mode, pieceType]);
+
+  return (
+    <section className="panel">
+      <h2 className="panel__title">
+        {pieceType === 'corner' ? 'Corners' : 'Edges'} · {total} reps
+      </h2>
+      <p className="panel__note mono">
+        mean {formatMs(meanMs)} · accuracy {formatPercent(accuracy)} · {weak.length} weak
+      </p>
+      <ResultsTable
+        rows={rows}
+        sortBy="meanMs"
+        headings={{ label: 'letter', count: 'reps', meanMs: 'mean', accuracy: 'acc', extra: '' }}
+        emptyMessage={`No ${pieceType} reps in this drill yet.`}
+      />
+      {weak.length > 0 ? (
+        <div className="recog-start">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => onDrillWeak(pieceType, weak)}
+            title={weak.join(' ')}
+          >
+            Drill these {weak.length} weak {pieceType}s
+          </button>
+          <span className="mono dim">{weak.join(' ')}</span>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export interface StatsViewProps {
+  title: string;
+  mode: RecognitionMode;
+  /** Route path of the trainer, for the weak-letter deep links. */
+  path: string;
+  onBack: () => void;
+}
+
+export function StatsView({ title, mode, path, onBack }: StatsViewProps) {
+  const help = useHelp();
+
+  const drillWeak = useCallback(
+    (pieceType: PieceType) => {
+      navigate(path, { type: pieceType, weak: '1' });
+    },
+    [path],
+  );
+
+  const onKey = useCallback(
+    (event: KeyboardEvent) => {
+      if (event.key === 's' || event.key === 'S' || event.key === 'Backspace') {
+        event.preventDefault();
+        onBack();
+      }
+    },
+    [onBack],
+  );
+
+  useDrillKeys({ onKey, onExit: onBack, onHelp: () => help.setOpen(true), enabled: !help.open });
+
+  return (
+    <div className="page">
+      <header className="page__head">
+        <button type="button" className="btn btn--ghost" onClick={onBack}>
+          ← Setup
+        </button>
+        <h1 className="page__title">{title} · all time</h1>
+        <button type="button" className="btn btn--ghost" onClick={navigateHome}>
+          Menu
+        </button>
+      </header>
+
+      <p className="panel__note">
+        Every rep of this drill, per letter and piece type. A row is flagged weak when its recent
+        accuracy or its recent average latency crosses the thresholds in Settings.
+      </p>
+
+      <div className="recog-tables">
+        <StatsTable pieceType="corner" mode={mode} onDrillWeak={drillWeak} />
+        <StatsTable pieceType="edge" mode={mode} onDrillWeak={drillWeak} />
+      </div>
+
+      <div className="recog-start">
+        <span className="dim">
+          <Keycap small>S</Keycap> or <Keycap small>Esc</Keycap> back to setup
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export default StatsView;
