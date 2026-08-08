@@ -109,8 +109,6 @@ export interface SnapDrill {
 
 export interface UseSnapDrillOptions {
   config: SnapConfig;
-  /** The answer letter for the card on screen; `null` when there is no card. */
-  answerLetterFor: (card: CardItem) => SpeffzLetter;
   /** Weak letters, snapshotted at session start. */
   weak: WeakSets;
   /** Deterministic sequence, for debugging. Defaults to `Math.random`. */
@@ -119,21 +117,13 @@ export interface UseSnapDrillOptions {
 
 const MODE = 'snap';
 
-export function useSnapDrill({
-  config,
-  answerLetterFor,
-  weak,
-  seed,
-}: UseSnapDrillOptions): SnapDrill {
+export function useSnapDrill({ config, weak, seed }: UseSnapDrillOptions): SnapDrill {
   // Bumping this rebuilds the pool and resets everything (see `restart`).
   const [session, setSession] = useState(0);
 
   const rngRef = useRef(seed === undefined ? Math.random : mulberry32(seed));
   const weakRef = useRef(weak);
   weakRef.current = weak;
-  const answerLetterRef = useRef(answerLetterFor);
-  answerLetterRef.current = answerLetterFor;
-
   const { pieceType, preset, custom, weakOnly, weighted, count, snapMs, deadlineMs, gate } = config;
 
   // The deck is frozen for the whole session: the weak sets are read once, or a
@@ -269,7 +259,7 @@ export function useSnapDrill({
       if (at < t0.current) return;
 
       answeredRef.current = true;
-      const correctLetter = answerLetterRef.current(current);
+      const correctLetter = current.letter;
       const latencyMs = Math.max(0, Math.round(at - t0.current));
       const given = letter.toUpperCase();
       settle(
@@ -334,14 +324,7 @@ export function useSnapDrill({
       const current = cardRef.current;
       if (!current || answeredRef.current) return;
       answeredRef.current = true;
-      settle(
-        current,
-        answerLetterRef.current(current),
-        null,
-        deadlineMs,
-        'timeout',
-        config.input,
-      );
+      settle(current, current.letter, null, deadlineMs, 'timeout', config.input);
     }, deadlineMs);
     return () => clearTimeout(timer);
   }, [config.input, deadlineMs, phase, settle]);

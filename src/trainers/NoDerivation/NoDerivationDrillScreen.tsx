@@ -29,7 +29,6 @@ import { formatMs, formatPercent } from '../../analytics';
 import { Cube3D, DrillShell, Keycap, StatBar, useDrillKeys, useHelp } from '../../components';
 import type { StatItem } from '../../components';
 import { isSpeffzLetter, letterToFacelet, stickerToPieceName } from '../../cube';
-import type { SpeffzLetter } from '../../cube';
 import { getRecognitionLogs, useSettings } from '../../storage';
 import type { CardItem } from '../StickerRecognition/shared';
 import { computeWeakSets, effectiveAnswerMode, pieceTypeLabel } from '../StickerRecognition/shared';
@@ -100,19 +99,8 @@ export function NoDerivationDrillScreen({
   const [cardCube, setCardCube] = useState<HeldCardCube>(() =>
     makeCardCube(null, config.cube, answerMode),
   );
-  const cardCubeRef = useRef(cardCube);
 
-  /**
-   * The correct answer for a card: its own letter everywhere except scrambled +
-   * target, where it is wherever the lit sticker belongs — which only the cube
-   * actually on screen can say.
-   */
-  const answerLetterFor = useCallback((item: CardItem): SpeffzLetter => {
-    const cube = cardCubeRef.current;
-    return cube.card === item && cube.answerLetter !== null ? cube.answerLetter : item.letter;
-  }, []);
-
-  const drill = useNoDerivationDrill({ config, answerLetterFor, weak });
+  const drill = useNoDerivationDrill({ config, weak });
   const { card, reveal, reps, paused, done } = drill;
 
   let held = cardCube;
@@ -120,7 +108,6 @@ export function NoDerivationDrillScreen({
     held = makeCardCube(card, config.cube, answerMode);
     setCardCube(held);
   }
-  cardCubeRef.current = held;
 
   // Hand the session up once it is over (after the commit — never during it).
   const finishedRef = useRef({ reps, typos: drill.typos });
@@ -129,11 +116,12 @@ export function NoDerivationDrillScreen({
     if (done) onFinished(finishedRef.current.reps, finishedRef.current.typos);
   }, [done, onFinished]);
 
-  // Always the highlighted POSITION — letters are attached to positions, so
-  // this is the same facelet in every cube mode.
+  // The lit POSITION, which is the card's own letter except in target mode,
+  // where the card letter is the answer and the position follows the scramble.
+  const positionLetter = held.positionLetter;
   const highlight = useMemo(
-    () => (card ? [letterToFacelet(card.letter, card.pieceType)] : []),
-    [card],
+    () => (card && positionLetter ? [letterToFacelet(positionLetter, card.pieceType)] : []),
+    [card, positionLetter],
   );
 
   const summary = useMemo(() => summarizeRecall(reps), [reps]);

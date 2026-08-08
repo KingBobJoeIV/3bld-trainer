@@ -28,6 +28,20 @@
  * `(p, j)` for the highlighted position comes straight from the Speffz letter:
  * `cornerLetterToSticker` / `edgeLetterToSticker`.
  *
+ * WHICH END THE LETTER POOL FILTERS
+ * ---------------------------------
+ * A card is drawn from the session's letter pool, and the pool always means the
+ * letter the user has to SAY — that is the letter the rep is filed under, the
+ * one the weak weighting keys on, and the one someone picking "S I T P J" is
+ * asking to drill.
+ *
+ * In every mode but one, that letter is also the position lit on screen. In
+ * scrambled + target it is not: the answer is the sticker's home, so the card
+ * letter is the TARGET and the lit position has to be derived backwards from it
+ * — {@link positionShowingTarget}, the exact inverse of {@link targetLetter}.
+ * Highlighting the card letter there would drill 24 answers no matter what pool
+ * was chosen.
+ *
  * Everything here is pure and synchronous — no React, no DOM (`cubeMode.test.ts`).
  */
 
@@ -72,16 +86,42 @@ export function targetLetter(
   return edgeStickerToLetter(piece, sticker);
 }
 
+/**
+ * The position whose sticker belongs at `letter` — the exact inverse of
+ * {@link targetLetter}, and the sticker to light up when the card letter is the
+ * TARGET rather than the position.
+ *
+ * Piece `cp[p]`'s sticker `k` is at home in position `cp[p]` slot `k`, so to
+ * find where a given home sticker `(piece, k)` currently is: locate the
+ * position `p` holding that piece (`cp[p] === piece`) and undo the twist —
+ * slot `(k + co[p]) mod 3`. Permutations are bijections, so exactly one
+ * position answers for each letter. Edges are the same with `ep`/`eo`, mod 2.
+ */
+export function positionShowingTarget(
+  state: CubeState,
+  letter: SpeffzLetter,
+  pieceType: PieceType,
+): SpeffzLetter {
+  if (pieceType === 'corner') {
+    const { pieceIndex: piece, orientation: sticker } = cornerLetterToSticker(letter);
+    const position = state.cp.indexOf(piece);
+    return cornerStickerToLetter(position, (sticker + state.co[position]) % 3);
+  }
+  const { pieceIndex: piece, orientation: sticker } = edgeLetterToSticker(letter);
+  const position = state.ep.indexOf(piece);
+  return edgeStickerToLetter(position, (sticker + state.eo[position]) % 2);
+}
+
 /** Everything one card needs beyond its scheduling identity. */
 export interface CardCube {
   /** The 54 facelets to render. */
   facelets: readonly Face[];
   /**
-   * The letter that answers this card: the position letter in every mode except
-   * scrambled + target, where it is the target letter. `null` only when there
-   * is no card (an empty pool).
+   * The letter of the position to LIGHT UP: the card's own letter in every mode
+   * except scrambled + target, where the card letter is the answer and the lit
+   * position is derived from it. `null` only when there is no card.
    */
-  answerLetter: SpeffzLetter | null;
+  positionLetter: SpeffzLetter | null;
   /** The scramble behind the render; `null` on a solved cube. */
   scramble: string | null;
   /** The scrambled state, kept for debugging / future feedback. `null` when solved. */
@@ -92,7 +132,7 @@ export interface CardCube {
 function solvedCard(card: CardItem | null): CardCube {
   return {
     facelets: SOLVED_CARD_FACELETS,
-    answerLetter: card ? card.letter : null,
+    positionLetter: card ? card.letter : null,
     scramble: null,
     state: null,
   };
@@ -102,8 +142,9 @@ function solvedCard(card: CardItem | null): CardCube {
  * Build the cube for one card.
  *
  * Called once per card (a new scramble every time in scrambled mode), so the
- * caller must hold the result for as long as the card is on screen — the answer
- * letter has to be the one the user is actually looking at.
+ * caller must hold the result for as long as the card is on screen — in target
+ * mode the LIT POSITION depends on the scramble, so re-rolling it mid-card
+ * would move the highlight out from under the user.
  */
 export function buildCardCube(
   card: CardItem | null,
@@ -116,8 +157,10 @@ export function buildCardCube(
   const state = scrambleToState(scramble);
   return {
     facelets: stateToFacelets(state),
-    answerLetter:
-      answer === 'target' ? targetLetter(state, card.letter, card.pieceType) : card.letter,
+    // In target mode the card letter is the answer, so the highlight is the
+    // position currently holding that sticker; otherwise the two coincide.
+    positionLetter:
+      answer === 'target' ? positionShowingTarget(state, card.letter, card.pieceType) : card.letter,
     scramble,
     state,
   };

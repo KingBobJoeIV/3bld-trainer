@@ -19,8 +19,11 @@
  *                           now sitting in the lit position BELONGS: single-
  *                           sticker tracing.
  *
- * Cards are always scheduled by the highlighted POSITION letter; only the letter
- * a rep is filed under follows the answer (see `DrillAnswer.recordLetter`).
+ * Cards are always scheduled by the letter the user has to PRODUCE — that is
+ * what the letter pool, the weak weighting and the logs mean. In target mode
+ * the lit position is therefore derived backwards from the card letter through
+ * the card's scramble (see `positionShowingTarget` in `cubeMode.ts`); in every
+ * other mode the two are the same sticker.
  *
  * KEY MAP (drill)
  * ---------------
@@ -136,11 +139,13 @@ function StickerDrill({ config, onFinished, onExit }: DrillProps) {
   const [cardCube, setCardCube] = useState<HeldCardCube>(() =>
     makeCardCube(card, config.cube, answerMode),
   );
-  if (cardCube.card !== card || cardCube.cube !== config.cube || cardCube.answer !== answerMode) {
-    setCardCube(makeCardCube(card, config.cube, answerMode));
+  let held = cardCube;
+  if (held.card !== card || held.cube !== config.cube || held.answer !== answerMode) {
+    held = makeCardCube(card, config.cube, answerMode);
+    setCardCube(held);
   }
-  /** The letter that answers the card on screen (the target letter in target mode). */
-  const answerLetter = cardCube.answerLetter;
+  /** The letter that answers the card on screen — always the card's own letter. */
+  const answerLetter = card ? card.letter : null;
 
   // The session is over: hand the reps up for the summary (after the commit —
   // never update the parent during this component's render).
@@ -150,11 +155,12 @@ function StickerDrill({ config, onFinished, onExit }: DrillProps) {
     if (done) onFinished(repsRef.current);
   }, [done, onFinished]);
 
-  // Always the highlighted POSITION — the letters are attached to positions, so
-  // this is the same facelet in every cube mode.
+  // The lit POSITION, which is the card's own letter except in target mode,
+  // where the card letter is the answer and the position follows the scramble.
+  const positionLetter = held.positionLetter;
   const highlight = useMemo(
-    () => (card ? [letterToFacelet(card.letter, card.pieceType)] : []),
-    [card],
+    () => (card && positionLetter ? [letterToFacelet(positionLetter, card.pieceType)] : []),
+    [card, positionLetter],
   );
 
   const summary = useMemo(() => summarizeSession(reps, targetMs), [reps, targetMs]);
@@ -190,9 +196,6 @@ function StickerDrill({ config, onFinished, onExit }: DrillProps) {
       submit({
         correct: answerLetter !== null && letter === answerLetter,
         answerLetter: letter,
-        // File the rep under what had to be produced, so per-letter stats stay
-        // meaningful in target mode.
-        ...(answerLetter ? { recordLetter: answerLetter } : {}),
       });
     },
     [answerLetter, endSession, help, paused, submit, togglePause],
@@ -246,7 +249,7 @@ function StickerDrill({ config, onFinished, onExit }: DrillProps) {
       <div className="recog-drill">
         <div className="recog-drill__cube">
           <Cube3D
-            facelets={cardCube.facelets}
+            facelets={held.facelets}
             highlight={highlight}
             orientToHighlight
             orientJitter
@@ -276,8 +279,10 @@ function StickerDrill({ config, onFinished, onExit }: DrillProps) {
               <span className="recog-feedback__sub">
                 {answerMode === 'target' ? (
                   <>
-                    the {pieceTypeLabel(wrong.card.pieceType)} sticker at {wrong.card.letter}{' '}
-                    belongs at {wrong.correctLetter} —{' '}
+                    {/* The card is frozen while the wrong answer is held, so the
+                        held cube still describes the picture on screen. */}
+                    the {pieceTypeLabel(wrong.card.pieceType)} sticker at{' '}
+                    {positionLetter ?? wrong.card.letter} belongs at {wrong.correctLetter} —{' '}
                     <strong className="mono">
                       {stickerToPieceName(wrong.correctLetter, wrong.card.pieceType)}
                     </strong>{' '}

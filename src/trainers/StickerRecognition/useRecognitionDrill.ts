@@ -53,22 +53,12 @@ export interface DrillAnswer {
   answerPieceType?: PieceType;
   /** Reverse recognition: the facelet that was clicked (for the wrong marker). */
   answerFacelet?: number;
-  /**
-   * The letter this rep is *filed under*, when it differs from the card's own.
-   *
-   * Cards are scheduled by the highlighted position (that is what the pool, the
-   * weak weighting and the no-repeat rule key on), but the stat that matters is
-   * always the letter the user had to produce. In sticker recognition's
-   * scrambled + target mode those differ: the card is position `C`, the answer
-   * is wherever that sticker belongs. Defaults to the card's letter.
-   */
-  recordLetter?: SpeffzLetter;
 }
 
 /** What is shown while a wrong answer is held on screen. */
 export interface WrongFeedback {
   card: CardItem;
-  /** The letter that would have been correct (see `DrillAnswer.recordLetter`). */
+  /** The letter that would have been correct — the card's own letter. */
   correctLetter: SpeffzLetter;
   answerLetter: string | null;
   answerPieceType: PieceType | null;
@@ -227,9 +217,9 @@ export function useRecognitionDrill({
       if (!current || holdingRef.current || pausedRef.current || doneRef.current) return;
 
       const latencyMs = Math.max(0, Math.round(performance.now() - t0.current));
-      // The rep and the log are filed under the letter the user had to produce,
-      // which is the card's own letter unless the trainer says otherwise.
-      const letter = answer.recordLetter ?? current.letter;
+      // The card's letter IS the letter the user had to produce — in every mode,
+      // including scrambled + target, where the lit position is derived from it.
+      const letter = current.letter;
       const rep: SessionRep = {
         letter,
         pieceType: current.pieceType,

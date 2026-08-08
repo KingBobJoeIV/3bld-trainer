@@ -21,7 +21,7 @@ import {
   solvedCube,
   stateToFacelets,
 } from '../../cube';
-import { SCRAMBLE_LENGTH, buildCardCube, targetLetter } from './cubeMode';
+import { SCRAMBLE_LENGTH, buildCardCube, positionShowingTarget, targetLetter } from './cubeMode';
 import { DEFAULT_CONFIG } from './shared';
 
 const PIECE_TYPES: PieceType[] = ['corner', 'edge'];
@@ -132,6 +132,54 @@ describe('targetLetter — over seeded scrambles', () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// 4. The inverse — which position to light up for a wanted answer
+// ---------------------------------------------------------------------------
+
+describe('positionShowingTarget', () => {
+  it('is the exact inverse of targetLetter, both ways round', () => {
+    for (let seed = 0; seed < 50; seed++) {
+      const state = scrambleToState(randomScramble(SCRAMBLE_LENGTH, mulberry32(seed)));
+      for (const letter of ALL_LETTERS) {
+        for (const pieceType of PIECE_TYPES) {
+          const position = positionShowingTarget(state, letter, pieceType);
+          expect(isSpeffzLetter(position)).toBe(true);
+          // Light `position` and the sticker on it belongs at `letter`.
+          expect(targetLetter(state, position, pieceType)).toBe(letter);
+          // …and going the other way round lands back where it started.
+          expect(positionShowingTarget(state, targetLetter(state, letter, pieceType), pieceType))
+            .toBe(letter);
+        }
+      }
+    }
+  });
+
+  it('collapses onto the letter itself on a solved cube', () => {
+    const state = solvedCube();
+    for (const letter of ALL_LETTERS) {
+      for (const pieceType of PIECE_TYPES) {
+        expect(positionShowingTarget(state, letter, pieceType)).toBe(letter);
+      }
+    }
+  });
+
+  it('keeps a target-mode session inside its letter pool', () => {
+    // The bug this guards: scheduling by the lit POSITION let a session
+    // configured for "S I T P J" ask for all 24 letters. The pool is the set of
+    // answers, so every card built from it must be answered by a pool letter.
+    const pool: SpeffzLetter[] = ['S', 'I', 'T', 'P', 'J'];
+    for (const letter of pool) {
+      for (const pieceType of PIECE_TYPES) {
+        for (let seed = 0; seed < 20; seed++) {
+          const built = buildCardCube({ letter, pieceType }, 'scrambled', 'target', mulberry32(seed));
+          const state = scrambleToState(built.scramble!);
+          expect(targetLetter(state, built.positionLetter!, pieceType)).toBe(letter);
+        }
+      }
+    }
+  });
+});
+
 // The position index behind a letter, spelled out here rather than imported so
 // the property test does not lean on the same helper as the implementation.
 function cornerPositionOf(letter: SpeffzLetter): number {
@@ -159,27 +207,30 @@ function edgePositionOf(letter: SpeffzLetter): number {
 describe('buildCardCube', () => {
   const card = { letter: 'K' as SpeffzLetter, pieceType: 'corner' as PieceType };
 
-  it('renders a solved cube and the position letter in solved mode', () => {
+  it('renders a solved cube and lights the card letter in solved mode', () => {
     const built = buildCardCube(card, 'solved', 'position');
     expect(built.scramble).toBeNull();
-    expect(built.answerLetter).toBe('K');
+    expect(built.positionLetter).toBe('K');
     expect(built.facelets).toEqual(stateToFacelets(solvedCube()));
     // The answer mode is meaningless without a scramble.
-    expect(buildCardCube(card, 'solved', 'target').answerLetter).toBe('K');
+    expect(buildCardCube(card, 'solved', 'target').positionLetter).toBe('K');
   });
 
-  it('scrambles per card and keeps the position letter in position mode', () => {
+  it('scrambles per card and still lights the card letter in position mode', () => {
     const built = buildCardCube(card, 'scrambled', 'position', mulberry32(4));
     expect(built.scramble).not.toBeNull();
     expect(built.scramble?.split(' ')).toHaveLength(SCRAMBLE_LENGTH);
-    expect(built.answerLetter).toBe('K');
+    expect(built.positionLetter).toBe('K');
     expect(built.facelets).toEqual(stateToFacelets(scrambleToState(built.scramble!)));
   });
 
-  it('answers with the traced letter in target mode', () => {
+  it('lights the position holding the card letter in target mode', () => {
+    // The card letter is the ANSWER in target mode, so the highlight moves —
+    // and tracing it must land back on the card letter, never anywhere else.
     const built = buildCardCube(card, 'scrambled', 'target', mulberry32(4));
     const state = scrambleToState(built.scramble!);
-    expect(built.answerLetter).toBe(targetLetter(state, 'K' as SpeffzLetter, 'corner'));
+    expect(built.positionLetter).toBe(positionShowingTarget(state, 'K', 'corner'));
+    expect(targetLetter(state, built.positionLetter!, 'corner')).toBe('K');
   });
 
   it('draws a fresh scramble every call', () => {
@@ -191,7 +242,7 @@ describe('buildCardCube', () => {
 
   it('is safe with no card (an empty pool)', () => {
     const built = buildCardCube(null, 'scrambled', 'target');
-    expect(built.answerLetter).toBeNull();
+    expect(built.positionLetter).toBeNull();
     expect(built.facelets).toHaveLength(54);
   });
 

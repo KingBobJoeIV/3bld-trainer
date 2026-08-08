@@ -217,7 +217,7 @@ export function ConfigScreen({
           hint={
             emptyCustom
               ? 'No letters recognised — all 24 will be used. Try "A-L", "ANQS" or "A,N,Q".'
-              : 'Ranges ("A-L"), runs ("ANQS") and lists ("A,N,Q") all work.'
+              : 'The letters you have to say. Ranges ("A-L"), runs ("ANQS") and lists ("A,N,Q") all work.'
           }
           value={config.preset}
           choices={PRESET_CHOICES}
@@ -279,7 +279,7 @@ export function ConfigScreen({
               label="Answer"
               hint={
                 effectiveAnswerMode(config) === 'target'
-                  ? 'Trace the lit sticker: type the letter of where it belongs.'
+                  ? 'Trace the lit sticker: type the letter of where it belongs. The scramble picks which sticker to light so the answer stays inside your letters.'
                   : 'Type the letter of the lit position — letters never move, so the scramble is only noise.'
               }
               value={effectiveAnswerMode(config)}

@@ -125,8 +125,6 @@ export interface NoDerivationDrill {
 
 export interface UseNoDerivationDrillOptions {
   config: NoDerivationConfig;
-  /** The answer letter for a card — the target letter in scrambled+target mode. */
-  answerLetterFor: (card: CardItem) => SpeffzLetter;
   /** Weak letters, snapshotted at session start. */
   weak: WeakSets;
   /** Deterministic sequence, for debugging. Defaults to `Math.random`. */
@@ -135,7 +133,6 @@ export interface UseNoDerivationDrillOptions {
 
 export function useNoDerivationDrill({
   config,
-  answerLetterFor,
   weak,
   seed,
 }: UseNoDerivationDrillOptions): NoDerivationDrill {
@@ -145,9 +142,6 @@ export function useNoDerivationDrill({
   const rngRef = useRef(seed === undefined ? Math.random : mulberry32(seed));
   const weakRef = useRef(weak);
   weakRef.current = weak;
-  const answerLetterRef = useRef(answerLetterFor);
-  answerLetterRef.current = answerLetterFor;
-
   const { pieceType, preset, custom, weakOnly, weighted, count, instantMs, deadlineMs, revealMs } =
     config;
 
@@ -378,7 +372,7 @@ export function useNoDerivationDrill({
       if (at < t0.current) return;
 
       closedRef.current = true;
-      const correctLetter = answerLetterRef.current(current);
+      const correctLetter = current.letter;
       const latencyMs = Math.max(0, Math.round(at - t0.current));
       const given = letter.toUpperCase();
       settle(
@@ -399,7 +393,7 @@ export function useNoDerivationDrill({
     closedRef.current = true;
     settle(
       current,
-      answerLetterRef.current(current),
+      current.letter,
       null,
       Math.max(0, Math.round(performance.now() - t0.current)),
       'pass',
@@ -474,7 +468,7 @@ export function useNoDerivationDrill({
       const current = cardRef.current;
       if (!current) return;
       closedRef.current = true;
-      settle(current, answerLetterRef.current(current), null, deadlineMs, 'timeout');
+      settle(current, current.letter, null, deadlineMs, 'timeout');
     }, deadlineMs);
     return () => clearTimeout(timer);
   }, [blocked, card, deadlineMs, done, paused, reveal, settle]);

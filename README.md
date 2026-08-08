@@ -241,9 +241,10 @@ before you do anything drastic to the browser profile.
 
 `recognitionSessions` is the one store the others join against. A recognition
 rep is ambiguous on its own — `letter: C, correct: true` could be an A–L warm-up
-on a solved cube or a single-sticker trace on a scrambled one, and in
-scrambled + "where it belongs" mode the rep is filed under the *target* letter,
-so it looks identical to an ordinary position rep. Each session therefore writes
+on a solved cube or a single-sticker trace on a scrambled one. Every rep is
+filed under the letter you had to *say*, which in scrambled + "where it belongs"
+mode is the target rather than the lit position, so it looks identical to an
+ordinary position rep. Each session therefore writes
 one record with its setup (piece scope, letter pool, cube mode, answer mode,
 weak filtering, length, and any deadline/threshold the drill uses), and every
 rep carries its `sessionId`. The config is stored once rather than copied onto

@@ -98,19 +98,8 @@ export function SnapDrillScreen({ config, onFinished, onExit }: SnapDrillScreenP
   const [cardCube, setCardCube] = useState<HeldCardCube>(() =>
     makeCardCube(null, config.cube, answerMode),
   );
-  const cardCubeRef = useRef(cardCube);
 
-  /**
-   * The correct answer for a card: its own letter everywhere except scrambled +
-   * target, where it is wherever the lit sticker belongs — which only the cube
-   * actually on screen can say.
-   */
-  const answerLetterFor = useCallback((item: CardItem): SpeffzLetter => {
-    const held = cardCubeRef.current;
-    return held.card === item && held.answerLetter !== null ? held.answerLetter : item.letter;
-  }, []);
-
-  const drill = useSnapDrill({ config, answerLetterFor, weak });
+  const drill = useSnapDrill({ config, weak });
   const { phase, card, verdict, reps } = drill;
 
   let held = cardCube;
@@ -118,7 +107,6 @@ export function SnapDrillScreen({ config, onFinished, onExit }: SnapDrillScreenP
     held = makeCardCube(card, config.cube, answerMode);
     setCardCube(held);
   }
-  cardCubeRef.current = held;
 
   // Hand the session up once it is over (after the commit — never during it).
   const finishedRef = useRef({ reps, falseStarts: drill.falseStarts });
@@ -127,9 +115,12 @@ export function SnapDrillScreen({ config, onFinished, onExit }: SnapDrillScreenP
     if (phase === 'done') onFinished(finishedRef.current.reps, finishedRef.current.falseStarts);
   }, [onFinished, phase]);
 
+  // The lit POSITION, which is the card's own letter except in target mode,
+  // where the card letter is the answer and the position follows the scramble.
+  const positionLetter = held.positionLetter;
   const highlight = useMemo(
-    () => (card ? [letterToFacelet(card.letter, card.pieceType)] : []),
-    [card],
+    () => (card && positionLetter ? [letterToFacelet(positionLetter, card.pieceType)] : []),
+    [card, positionLetter],
   );
 
   const summary = useMemo(() => summarizeSnap(reps), [reps]);
