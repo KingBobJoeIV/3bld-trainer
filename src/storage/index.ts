@@ -41,6 +41,7 @@ export {
   clearStore,
   exportAll,
   getStore,
+  importAll,
   invalidateStore,
   newId,
   nowIso,

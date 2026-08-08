@@ -3,8 +3,8 @@
  * wiping individual stores.
  */
 
-import { useCallback, useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ChangeEvent, ReactNode } from 'react';
 import type { SpeffzLetter } from '../cube';
 import { ALL_LETTERS, stickerToPieceName } from '../cube';
 import { Keycap, useDrillKeys, useHelp } from '../components';
@@ -14,6 +14,7 @@ import {
   STORE_LABELS,
   clearStore,
   exportAll,
+  importAll,
   resetSettings,
   storeSize,
   updateSettings,
@@ -137,14 +138,18 @@ function ToggleField({
 }
 
 // ---------------------------------------------------------------------------
-// Danger zone
+// Backup & restore
 // ---------------------------------------------------------------------------
 
-function DangerZone() {
-  const [confirming, setConfirming] = useState<StoreName | 'all' | null>(null);
+/** `2026-08-07T14-22-31` — safe in a filename, still sorts chronologically. */
+function backupStamp(): string {
+  return new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+}
+
+function BackupPanel() {
   const [copied, setCopied] = useState(false);
-  // Bumped after a clear so the record counts below refresh.
-  const [, bumpCounts] = useState(0);
+  const [status, setStatus] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const copyBackup = useCallback(() => {
     const json = JSON.stringify(exportAll(), null, 2);
@@ -154,20 +159,107 @@ function DangerZone() {
     );
   }, []);
 
+  const downloadBackup = useCallback(() => {
+    const json = JSON.stringify(exportAll(), null, 2);
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `3bld-backup-${backupStamp()}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }, []);
+
+  const restore = useCallback((text: string) => {
+    try {
+      const restored = importAll(JSON.parse(text));
+      setStatus({
+        tone: 'good',
+        text: `Restored ${restored.length} store${restored.length === 1 ? '' : 's'}: ${restored
+          .map((name) => STORE_LABELS[name])
+          .join(', ')}.`,
+      });
+    } catch (err) {
+      setStatus({ tone: 'bad', text: `Could not restore: ${(err as Error).message}` });
+    }
+  }, []);
+
+  const onFile = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file) return;
+      file.text().then(restore, () => setStatus({ tone: 'bad', text: 'Could not read that file.' }));
+    },
+    [restore],
+  );
+
+  const pasteRestore = useCallback(() => {
+    navigator.clipboard?.readText().then(restore, () =>
+      setStatus({ tone: 'bad', text: 'Clipboard read was blocked — use "Restore from file".' }),
+    );
+  }, [restore]);
+
+  return (
+    <section className="panel">
+      <h2 className="panel__title">Backup &amp; restore</h2>
+      <p className="panel__note">
+        History is stored in this browser under <span className="mono">{location.origin}</span>.
+        A different origin — including the same host on a different port — has its own separate
+        history, so a backup file is the only thing that moves data between them.
+      </p>
+
+      <div className="danger__row">
+        <button type="button" className="btn" onClick={downloadBackup}>
+          Download backup file
+        </button>
+        <button type="button" className="btn btn--ghost" onClick={copyBackup}>
+          Copy backup JSON
+        </button>
+        {copied ? <span className="tone-good">Copied.</span> : null}
+      </div>
+
+      <div className="danger__row">
+        <button type="button" className="btn btn--ghost" onClick={() => fileInput.current?.click()}>
+          Restore from file
+        </button>
+        <button type="button" className="btn btn--ghost" onClick={pasteRestore}>
+          Restore from clipboard
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={onFile}
+        />
+      </div>
+      <p className="panel__note">
+        Restoring overwrites every store the backup contains; stores it does not mention are left
+        as they are.
+      </p>
+      {status ? (
+        <p className={status.tone === 'good' ? 'tone-good' : 'tone-bad'}>{status.text}</p>
+      ) : null}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Danger zone
+// ---------------------------------------------------------------------------
+
+function DangerZone() {
+  const [confirming, setConfirming] = useState<StoreName | 'all' | null>(null);
+  // Bumped after a clear so the record counts below refresh.
+  const [, bumpCounts] = useState(0);
+
   return (
     <section className="panel panel--danger">
       <h2 className="panel__title">Danger zone</h2>
       <p className="panel__note">
         Everything lives in this browser's localStorage. Clearing site data — or these buttons —
-        loses it permanently. Copy a backup first.
+        loses it permanently. Take a backup first.
       </p>
-
-      <div className="danger__row">
-        <button type="button" className="btn" onClick={copyBackup}>
-          Copy backup JSON to clipboard
-        </button>
-        {copied ? <span className="tone-good">Copied.</span> : null}
-      </div>
 
       <ul className="danger__list">
         {ALL_STORES.map((store) => (
@@ -403,6 +495,7 @@ export function SettingsPage() {
         </div>
       </section>
 
+      <BackupPanel />
       <DangerZone />
     </div>
   );

@@ -247,6 +247,34 @@ export function exportAll(): Record<string, unknown> {
   return out;
 }
 
+/**
+ * Write a backup produced by {@link exportAll} back into localStorage.
+ *
+ * Each store present in the backup with a non-null value REPLACES the current
+ * one; stores the backup does not mention are left alone. Unknown keys (and the
+ * `__version` marker) are ignored, so a hand-trimmed backup still restores.
+ *
+ * Throws when the input is not an object — callers should surface that to the
+ * user rather than silently wiping anything.
+ */
+export function importAll(backup: unknown): StoreName[] {
+  if (backup === null || typeof backup !== 'object' || Array.isArray(backup)) {
+    throw new Error('Backup must be a JSON object.');
+  }
+  const source = backup as Record<string, unknown>;
+  const restored: StoreName[] = [];
+  for (const name of ALL_STORES) {
+    const value = source[name];
+    if (value === undefined || value === null) continue;
+    setStore(name, value);
+    restored.push(name);
+  }
+  if (restored.length === 0) {
+    throw new Error('No recognisable 3BLD stores in that backup.');
+  }
+  return restored;
+}
+
 // ---------------------------------------------------------------------------
 // React binding
 // ---------------------------------------------------------------------------
