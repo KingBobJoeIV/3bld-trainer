@@ -326,3 +326,44 @@
 .recog-detail__range {
   font-size: 0.75rem;
 }
+
+/* Benchmark band ----------------------------------------------------------
+ *
+ * The badge next to "Against the benchmark". Colour carries the verdict, so
+ * the four bands are four semantic tokens rather than a gradient: on target is
+ * the goal (green), developing is a warning, deriving is a fault.
+ */
+
+.recog-band {
+  margin-left: 10px;
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  vertical-align: middle;
+  color: var(--text-dim);
+}
+
+.recog-band--reflex,
+.recog-band--excellent {
+  color: var(--accent);
+  border-color: var(--accent-dim);
+}
+
+.recog-band--on-target {
+  color: var(--good);
+  border-color: var(--good);
+}
+
+.recog-band--developing {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.recog-band--deriving {
+  color: var(--bad);
+  border-color: var(--bad);
+}

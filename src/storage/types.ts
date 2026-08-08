@@ -191,6 +191,31 @@ export interface RecognitionLog {
 }
 
 // ---------------------------------------------------------------------------
+// Keyboard floor
+// ---------------------------------------------------------------------------
+
+/**
+ * One rep of the keyboard-floor calibration: a letter was shown, the same
+ * letter was pressed. There is nothing to recognise, so the latency is the
+ * user's visual + motor floor — the tax every other typed drill also charges.
+ *
+ * Its own store rather than a {@link RecognitionMode}, deliberately: these reps
+ * are not recognition of anything, and letting them into the recognition logs
+ * would put a 0.3s "K" into K's per-letter table and make the alphabet look
+ * learned.
+ */
+export interface FloorLog {
+  id: string;
+  timestamp: string;
+  /** The letter that was displayed (and, when `correct`, the one pressed). */
+  letter: SpeffzLetter;
+  latencyMs: number;
+  correct: boolean;
+  /** What was pressed, when it was not the displayed letter. */
+  answerLetter?: string;
+}
+
+// ---------------------------------------------------------------------------
 // Letter pairs
 // ---------------------------------------------------------------------------
 
@@ -349,8 +374,21 @@ export interface Settings {
   edgeBuffer: SpeffzLetter;
   /** Seconds to hold a memo before recall is allowed. */
   retentionDelaySec: number;
-  /** Per-rep goal for recognition drills, in ms. */
+  /**
+   * Per-rep goal for recognition drills, in ms — a TYPED latency, so it
+   * includes the keyboard tax (see `analytics/benchmarks`). The default is
+   * 1000ms, which is the real benchmark; the sub-0.5s number it used to be
+   * asks for ~0.15s of recognition and mostly measures typing.
+   */
   recognitionTargetMs: number;
+  /**
+   * The measured visual + motor floor from `#/keyboard-floor`, in ms — how long
+   * a letter takes to type when there is nothing to recognise. `null` until it
+   * has been calibrated, in which case `ASSUMED_FLOOR_MS` stands in.
+   */
+  keyboardFloorMs: number | null;
+  /** When {@link keyboardFloorMs} was last measured (ISO), or `null`. */
+  keyboardFloorAt: string | null;
   /** Per-rep goal for pair drills, in ms. */
   pairTargetMs: number;
   /** Goal for a full memo, in seconds. */

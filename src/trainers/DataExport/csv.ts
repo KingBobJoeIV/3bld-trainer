@@ -18,6 +18,7 @@
  */
 
 import type {
+  FloorLog,
   MemoLog,
   PairAssociation,
   PairLog,
@@ -214,6 +215,14 @@ export function pairsCsv(
       dictionary[l.pair]?.word ?? '',
       l.timestamp,
     ]),
+  );
+}
+
+/** `timestamp,letter,latencyMs,correct,answerLetter` — keyboard-floor reps. */
+export function floorCsv(logs: readonly FloorLog[]): string {
+  return toCsv(
+    ['timestamp', 'letter', 'latencyMs', 'correct', 'answerLetter'],
+    logs.map((l) => [l.timestamp, l.letter, l.latencyMs, l.correct, l.answerLetter ?? '']),
   );
 }
 

@@ -28,6 +28,7 @@ import {
   mean,
   median,
   movingAverage,
+  secPerTarget,
   tail,
 } from '../../analytics';
 import { traceSamples } from '../Bottleneck/bottleneck';
@@ -53,8 +54,25 @@ export const CONSISTENCY_WINDOW = 10;
 /** Rolling window for the recognition-median milestones. */
 export const RECOGNITION_MILESTONE_WINDOW = 20;
 
-/** Recognition median goals, in ms. */
+/**
+ * Recognition median goals, in ms — TYPED, so the keyboard tax is inside them.
+ * 1000ms is the benchmark (see `analytics/benchmarks`); the two below it are
+ * nice rather than required, and are worth far less than the tracing ladder.
+ */
 export const RECOGNITION_MILESTONES: readonly number[] = [1000, 750, 500];
+
+/** How many traces a tracing milestone is judged over. */
+export const TRACE_MILESTONE_WINDOW = 5;
+
+/**
+ * Tracing pace goals, in seconds per target.
+ *
+ * This is the ladder that matters once recognition is on target: it covers
+ * finding the next piece, reading its sticker, recognising the letter and
+ * moving your eyes on — the thing memo actually is, rather than how fast one
+ * letter can be typed.
+ */
+export const TRACE_MILESTONES: readonly number[] = [1.5, 1.2, 1.0, 0.8];
 
 /** Full-memo goals, in seconds. */
 export const MEMO_MILESTONES: readonly number[] = [60, 45, 40, 35, 30, 25];
@@ -483,6 +501,37 @@ export function recognitionMilestones(logs: readonly RecognitionLog[]): Mileston
       id: `recognition-${threshold}`,
       label: `< ${formatMs(threshold)}`,
       basis: `median of last ${RECOGNITION_MILESTONE_WINDOW} reps`,
+      achievedAt,
+      consistency:
+        recent.length === 0 ? null : recent.filter((m) => m < threshold).length / recent.length,
+      met: medians.length > 0 && medians[medians.length - 1] < threshold,
+    };
+  });
+}
+
+/**
+ * Tracing milestones: median seconds per target over the last
+ * {@link TRACE_MILESTONE_WINDOW} traces, under each threshold.
+ *
+ * Only correct traces count. A fast trace with the wrong answer is not a pace,
+ * it is a guess, and letting it into the ladder would reward hurrying.
+ */
+export function traceMilestones(logs: readonly TraceLog[]): Milestone[] {
+  const traces = logs.filter((l) => l.correct && l.targetCount > 0 && l.totalTimeMs > 0);
+  const paces = traces.map((l) => secPerTarget(l.targetCount, l.totalTimeMs));
+  const medians = rollingMedians(paces, TRACE_MILESTONE_WINDOW);
+  const recent = tail(medians, CONSISTENCY_WINDOW);
+
+  return TRACE_MILESTONES.map((threshold) => {
+    const firstIndex = medians.findIndex((m) => m < threshold);
+    const achievedAt =
+      firstIndex === -1
+        ? null
+        : (traces[firstIndex + TRACE_MILESTONE_WINDOW - 1]?.timestamp ?? null);
+    return {
+      id: `trace-${threshold}`,
+      label: `< ${threshold.toFixed(2)}s/target`,
+      basis: `median of last ${TRACE_MILESTONE_WINDOW} correct traces`,
       achievedAt,
       consistency:
         recent.length === 0 ? null : recent.filter((m) => m < threshold).length / recent.length,

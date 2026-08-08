@@ -101,7 +101,10 @@ function memo(over: Partial<MemoLog>): MemoLog {
   };
 }
 
-const settings: Settings = { ...DEFAULT_SETTINGS };
+// Pinned rather than taken from the defaults: these cases assert exact
+// severities (median / target), so they must not move when the shipped target
+// does. The default is now the 1.0s typed benchmark — see analytics/benchmarks.
+const settings: Settings = { ...DEFAULT_SETTINGS, recognitionTargetMs: 500 };
 
 /** 4 slow letters + 4 fast letters, 3 reps each. */
 function edgeRecognitionLogs(): RecognitionLog[] {

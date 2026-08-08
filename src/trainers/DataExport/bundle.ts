@@ -8,7 +8,8 @@
  * ```json
  * { "exportedAt": "...", "settings": {...}, "recognitionLogs": [...],
  *   "recognitionSessions": [...], "pairLogs": [...], "traceLogs": [...],
- *   "memoLogs": [...], "pairDictionary": {...}, "weakPairs": [...] }
+ *   "memoLogs": [...], "floorLogs": [...], "pairDictionary": {...},
+ *   "weakPairs": [...] }
  * ```
  *
  * `recognitionSessions` is the only store the others join against: each
@@ -22,6 +23,7 @@
  */
 
 import type {
+  FloorLog,
   MemoLog,
   PairLog,
   RecognitionLog,
@@ -32,6 +34,7 @@ import type {
 } from '../../storage';
 import type { PairDictionary } from '../../storage';
 import {
+  getFloorLogs,
   getMemoLogs,
   getPairDictionary,
   getPairLogs,
@@ -53,6 +56,8 @@ export interface ExportBundle {
   pairLogs: PairLog[];
   traceLogs: TraceLog[];
   memoLogs: MemoLog[];
+  /** Keyboard-floor calibration reps — the tax the recognition numbers subtract. */
+  floorLogs: FloorLog[];
   pairDictionary: PairDictionary;
   weakPairs: WeakPairEntry[];
 }
@@ -75,6 +80,7 @@ export function buildBundle(now: Date = new Date()): ExportBundle {
       pairLogs: getPairLogs(),
       traceLogs: getTraceLogs(),
       memoLogs: getMemoLogs(),
+      floorLogs: getFloorLogs(),
       pairDictionary: getPairDictionary(),
       weakPairs: getWeakPairHistory(),
     },

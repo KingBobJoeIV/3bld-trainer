@@ -34,6 +34,7 @@ export type StoreName =
   | 'pairLogs'
   | 'traceLogs'
   | 'memoLogs'
+  | 'floorLogs'
   | 'pairDictionary'
   | 'weakPairs';
 
@@ -45,6 +46,7 @@ export const ALL_STORES: readonly StoreName[] = [
   'pairLogs',
   'traceLogs',
   'memoLogs',
+  'floorLogs',
   'pairDictionary',
   'weakPairs',
 ];
@@ -57,6 +59,7 @@ export const STORE_LABELS: Record<StoreName, string> = {
   pairLogs: 'Pair logs',
   traceLogs: 'Tracing logs',
   memoLogs: 'Memo logs',
+  floorLogs: 'Keyboard floor logs',
   pairDictionary: 'Pair dictionary',
   weakPairs: 'Weak pair queue',
 };

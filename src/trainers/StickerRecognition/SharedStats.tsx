@@ -15,8 +15,11 @@ import { useCallback, useMemo, useState } from 'react';
 import {
   formatMs,
   formatPercent,
+  keyboardFloor,
   mean,
+  meetsRecognitionGoal,
   perLetterStats,
+  splitSentence,
   weakLetterReport,
 } from '../../analytics';
 import type { LetterStats } from '../../analytics';
@@ -174,6 +177,50 @@ export interface StatsViewProps {
   onBack: () => void;
 }
 
+/**
+ * Where all these reps put you against the benchmark: median under 1.0s typed,
+ * with very few reps past 1.5s. Lifetime rather than per session, because
+ * twenty reps is the point at which a median is worth reading at all.
+ */
+function BenchmarkPanel({ mode }: { mode: RecognitionMode }) {
+  const logs = useRecognitionLogs();
+  const settings = useSettings();
+  const floor = keyboardFloor(settings);
+  const verdict = useMemo(
+    () =>
+      meetsRecognitionGoal(
+        logs.filter((l) => l.mode === mode && l.correct).map((l) => l.latencyMs),
+        floor,
+      ),
+    [logs, mode, floor],
+  );
+
+  return (
+    <section className="panel">
+      <h2 className="panel__title">
+        Against the benchmark
+        <span className={`recog-band recog-band--${verdict.band.id}`}>{verdict.band.label}</span>
+      </h2>
+      <p className="panel__note">
+        {verdict.verdict}
+        {verdict.enoughData ? (
+          <>
+            {' '}
+            Median <b>{formatMs(verdict.medianMs)}</b> typed against the 1.0s goal, with{' '}
+            <b>{formatPercent(verdict.derivations)}</b> of reps past 1.5s.
+          </>
+        ) : null}
+      </p>
+      <p className="panel__note dim">
+        {splitSentence(verdict.medianMs, floor)}.{' '}
+        {floor.measured
+          ? 'Only the first part is paid on the cube.'
+          : 'That floor is assumed — measure it at #/keyboard-floor and this split becomes yours.'}
+      </p>
+    </section>
+  );
+}
+
 export function StatsView({ title, mode, path, onBack }: StatsViewProps) {
   const help = useHelp();
 
@@ -221,6 +268,8 @@ export function StatsView({ title, mode, path, onBack }: StatsViewProps) {
         with relative weakness on, follow your current times so the list stays the letters worth
         drilling next rather than every letter you have.
       </p>
+
+      <BenchmarkPanel mode={mode} />
 
       <div className="recog-tables">
         <StatsTable

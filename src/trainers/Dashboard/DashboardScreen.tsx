@@ -23,6 +23,7 @@ import {
   buildMetrics,
   memoMilestones,
   recognitionMilestones,
+  traceMilestones,
   sessionLog,
 } from './dashboard';
 import './dashboard.css';
@@ -202,6 +203,7 @@ export default function DashboardScreen() {
     [recognitionLogs],
   );
   const memoStones = useMemo(() => memoMilestones(memoLogs), [memoLogs]);
+  const traceStones = useMemo(() => traceMilestones(traceLogs), [traceLogs]);
   const today = useMemo(() => sessionLog(memoLogs), [memoLogs]);
 
   const onKey = useCallback((event: KeyboardEvent) => {
@@ -259,7 +261,8 @@ export default function DashboardScreen() {
       </div>
 
       <div className="db__grid">
-        <MilestoneTable title="Recognition milestones" stones={recognitionStones} />
+        <MilestoneTable title="Recognition milestones (typed)" stones={recognitionStones} />
+        <MilestoneTable title="Tracing pace" stones={traceStones} />
         <MilestoneTable title="Full memo milestones" stones={memoStones} />
       </div>
 

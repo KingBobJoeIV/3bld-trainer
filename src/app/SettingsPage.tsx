@@ -8,6 +8,7 @@ import type { ChangeEvent, ReactNode } from 'react';
 import type { SpeffzLetter } from '../cube';
 import { ALL_LETTERS, stickerToPieceName } from '../cube';
 import { Keycap, useDrillKeys, useHelp } from '../components';
+import { formatMs, instantThresholdMs, keyboardFloor, splitSentence } from '../analytics';
 import {
   ALL_STORES,
   DEFAULT_SETTINGS,
@@ -21,7 +22,8 @@ import {
   useSettings,
 } from '../storage';
 import type { StoreName } from '../storage';
-import { navigateHome } from './router';
+import { navigate, navigateHome } from './router';
+import '../trainers/KeyboardFloor/keyboardFloor.css';
 
 // ---------------------------------------------------------------------------
 // Field primitives
@@ -305,6 +307,7 @@ function DangerZone() {
 export function SettingsPage() {
   const settings = useSettings();
   const help = useHelp();
+  const floor = keyboardFloor(settings);
 
   useEffect(() => {
     document.title = 'Settings · 3BLD';
@@ -345,11 +348,39 @@ export function SettingsPage() {
       </section>
 
       <section className="panel">
+        <h2 className="panel__title">Recognition benchmark</h2>
+        <p className="panel__note">
+          A typed rep measures four things: seeing the sticker, recognising the letter, starting
+          the finger and hitting the key. Only the first half is memo — on the cube the letter
+          arrives and you carry straight on tracing, with no key to find. So the benchmark here is{' '}
+          <b>median under 1.0s typed with very few reps past 1.5s</b>, not sub-0.5s, which would
+          ask for about 0.15s of actual recognition.
+        </p>
+        <div className="kf-current">
+          <span className="kf-current__value mono">{formatMs(floor.ms)}</span>
+          <span className="kf-current__label">
+            {floor.measured
+              ? `measured keyboard floor${floor.at ? ` · ${floor.at.slice(0, 10)}` : ''}`
+              : 'assumed keyboard floor — never measured'}
+          </span>
+          <button type="button" className="btn btn--ghost" onClick={() => navigate('/keyboard-floor')}>
+            {floor.measured ? 'Re-measure' : 'Measure it'}
+          </button>
+        </div>
+        <p className="panel__note dim">
+          {splitSentence(settings.recognitionTargetMs, floor)}. The floor is what the keyboard-floor
+          drill measures — a giant letter with nothing to recognise — and it is what the snap and
+          no-derivation drills add to their instant thresholds, currently{' '}
+          <b>{formatMs(instantThresholdMs(floor.ms))}</b>.
+        </p>
+      </section>
+
+      <section className="panel">
         <h2 className="panel__title">Targets</h2>
         <div className="panel__grid">
           <NumberField
             label="Recognition target"
-            hint="A rep slower than this is flagged in the drill."
+            hint="Typed, keyboard tax included. A rep slower than this is flagged in the drill."
             value={settings.recognitionTargetMs}
             min={100}
             max={10000}

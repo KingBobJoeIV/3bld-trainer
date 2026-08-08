@@ -22,6 +22,7 @@
  */
 
 import type {
+  FloorLog,
   MemoLog,
   PairAssociation,
   PairDictionary,
@@ -33,11 +34,13 @@ import type {
 } from '../../storage';
 import {
   addWeakPair,
+  appendFloorLogs,
   appendMemoLogs,
   appendPairLogs,
   appendRecognitionLogs,
   appendRecognitionSessions,
   appendTraceLogs,
+  getFloorLogs,
   getMemoLogs,
   getPairDictionary,
   getPairLogs,
@@ -61,6 +64,7 @@ export interface ValidatedBundle {
   pairLogs: PairLog[];
   traceLogs: TraceLog[];
   memoLogs: MemoLog[];
+  floorLogs: FloorLog[];
   pairDictionary: PairDictionary;
   weakPairs: WeakPairEntry[];
   /** How many records each store lost to malformed data. */
@@ -165,6 +169,12 @@ function isMemoLog(value: unknown): value is MemoLog {
   );
 }
 
+function isFloorLog(value: unknown): value is FloorLog {
+  if (!isStamped(value)) return false;
+  const v = value as unknown as FloorLog;
+  return typeof v.letter === 'string' && num(v.latencyMs) && typeof v.correct === 'boolean';
+}
+
 function isAssociation(value: unknown): value is PairAssociation {
   return (
     isObject(value) &&
@@ -214,6 +224,7 @@ export function validateBundle(value: unknown): ValidationResult {
     'pairLogs',
     'traceLogs',
     'memoLogs',
+    'floorLogs',
     'pairDictionary',
     'weakPairs',
   ];
@@ -231,6 +242,7 @@ export function validateBundle(value: unknown): ValidationResult {
   const pairs = collect(value.pairLogs, isPairLog);
   const traces = collect(value.traceLogs, isTraceLog);
   const memos = collect(value.memoLogs, isMemoLog);
+  const floors = collect(value.floorLogs, isFloorLog);
   const weak = collect(value.weakPairs, isWeakPairEntry);
 
   const dictionary: PairDictionary = {};
@@ -252,6 +264,7 @@ export function validateBundle(value: unknown): ValidationResult {
     pairLogs: pairs.dropped,
     traceLogs: traces.dropped,
     memoLogs: memos.dropped,
+    floorLogs: floors.dropped,
     pairDictionary: droppedAssociations,
     weakPairs: weak.dropped,
   };
@@ -270,6 +283,7 @@ export function validateBundle(value: unknown): ValidationResult {
     pairs.kept.length +
     traces.kept.length +
     memos.kept.length +
+    floors.kept.length +
     weak.kept.length +
     Object.keys(dictionary).length;
   if (total === 0) {
@@ -286,6 +300,7 @@ export function validateBundle(value: unknown): ValidationResult {
       pairLogs: pairs.kept,
       traceLogs: traces.kept,
       memoLogs: memos.kept,
+      floorLogs: floors.kept,
       pairDictionary: dictionary,
       weakPairs: weak.kept,
       dropped,
@@ -363,6 +378,7 @@ export function mergeBundle(bundle: ValidatedBundle): ImportResult {
     mergeLogs('Pair logs', bundle.pairLogs, getPairLogs(), (r) => appendPairLogs(r)),
     mergeLogs('Tracing logs', bundle.traceLogs, getTraceLogs(), (r) => appendTraceLogs(r)),
     mergeLogs('Memo logs', bundle.memoLogs, getMemoLogs(), (r) => appendMemoLogs(r)),
+    mergeLogs('Keyboard floor logs', bundle.floorLogs, getFloorLogs(), (r) => appendFloorLogs(r)),
   ];
 
   // Dictionary: newest `updatedAt` wins, so a restore cannot undo an edit made

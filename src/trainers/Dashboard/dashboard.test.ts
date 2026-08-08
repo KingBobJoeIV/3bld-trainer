@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MemoLog, RecognitionLog } from '../../storage';
+import type { MemoLog, RecognitionLog, TraceLog } from '../../storage';
 import {
   CONSISTENCY_WINDOW,
   buildMetric,
@@ -9,6 +9,7 @@ import {
   rollingMedians,
   sessionLog,
   sliceForRange,
+  traceMilestones,
 } from './dashboard';
 
 // ---------------------------------------------------------------------------
@@ -200,6 +201,52 @@ describe('rollingMedians', () => {
   it('emits nothing when there is not a full window yet', () => {
     expect(rollingMedians([1, 2], 3)).toEqual([]);
     expect(rollingMedians([], 20)).toEqual([]);
+  });
+});
+
+function trace(secPerTarget: number, correct = true, timestamp = TODAY()): TraceLog {
+  const targetCount = 10;
+  return {
+    id: id(),
+    timestamp,
+    scramble: "R U R'",
+    pieceType: 'corner',
+    targets: 'KRBTNFDGJW',
+    cornerTargets: 'KRBTNFDGJW',
+    edgeTargets: '',
+    answer: 'KRBTNFDGJW',
+    correct,
+    accuracy: correct ? 1 : 0.5,
+    totalTimeMs: secPerTarget * 1000 * targetCount,
+    targetCount,
+    cycleBreaks: 1,
+  };
+}
+
+describe('tracing milestones', () => {
+  it('needs five traces before it says anything', () => {
+    for (const stone of traceMilestones(Array.from({ length: 4 }, () => trace(0.5)))) {
+      expect(stone.met).toBe(false);
+      expect(stone.achievedAt).toBeNull();
+      expect(stone.consistency).toBeNull();
+    }
+  });
+
+  it('reads a 10-target trace in 8s as 0.8s per target', () => {
+    const stones = traceMilestones(Array.from({ length: 5 }, () => trace(0.8)));
+    // 0.80 is not < 0.80, but it clears every rung above it.
+    expect(stones.find((s) => s.id === 'trace-0.8')!.met).toBe(false);
+    expect(stones.find((s) => s.id === 'trace-1')!.met).toBe(true);
+    expect(stones.find((s) => s.id === 'trace-1.2')!.met).toBe(true);
+  });
+
+  it('ignores traces that were wrong — a fast wrong trace is not a pace', () => {
+    const stones = traceMilestones([
+      ...Array.from({ length: 5 }, () => trace(0.2, false)),
+      ...Array.from({ length: 5 }, () => trace(1.4)),
+    ]);
+    expect(stones.find((s) => s.id === 'trace-1')!.met).toBe(false);
+    expect(stones.find((s) => s.id === 'trace-1.5')!.met).toBe(true);
   });
 });
 

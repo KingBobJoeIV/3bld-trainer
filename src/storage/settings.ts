@@ -14,7 +14,11 @@ export const DEFAULT_SETTINGS: Settings = {
   cornerBuffer: 'A',
   edgeBuffer: 'B',
   retentionDelaySec: 20,
-  recognitionTargetMs: 500,
+  // The typed benchmark, not a mental one: median under 1.0s with very few
+  // derivations. See `analytics/benchmarks`.
+  recognitionTargetMs: 1000,
+  keyboardFloorMs: null,
+  keyboardFloorAt: null,
   pairTargetMs: 1000,
   memoTargetSec: 60,
   weakCriteria: {

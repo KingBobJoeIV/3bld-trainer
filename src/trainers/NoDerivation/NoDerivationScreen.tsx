@@ -18,6 +18,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { useRoute } from '../../app/router';
+import { instantThresholdMs, keyboardFloor } from '../../analytics';
 import { getRecognitionLogs, useSettings } from '../../storage';
 import { ConfigScreen } from '../StickerRecognition/SharedConfig';
 import { StatsView } from '../StickerRecognition/SharedStats';
@@ -44,9 +45,13 @@ export function NoDerivation() {
   const settings = useSettings();
 
   const [config, setConfig] = useState<NoDerivationConfig>(() =>
-    // The "automatic" threshold defaults to the user's own per-sticker goal, so
-    // the split is drawn at the target they set in Settings.
-    configFromRecallParams(route.params, { instantMs: settings.recognitionTargetMs }),
+    // The "automatic" threshold is a MENTAL target with the keyboard tax added
+    // back — your measured floor plus ~350ms of recognition. The per-sticker
+    // goal (a typed 1.0s) would call almost anything automatic, and a flat
+    // 500ms would ask a 350ms-floor typist for 150ms of thought.
+    configFromRecallParams(route.params, {
+      instantMs: instantThresholdMs(keyboardFloor(settings).ms),
+    }),
   );
   // A deep link is an explicit request to drill: skip the setup screen.
   const [screen, setScreen] = useState<Screen>(() =>

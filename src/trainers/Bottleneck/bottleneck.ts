@@ -31,9 +31,13 @@ import type {
   TraceLog,
 } from '../../storage';
 import {
+  TRACE_GOAL_SEC_PER_TARGET,
+  derivationShare,
   formatMs,
   formatPercent,
   isTimedPairRep,
+  keyboardFloor,
+  splitSentence,
   localDayKey,
   mean,
   median,
@@ -54,8 +58,11 @@ export const MIN_SAMPLES = 5;
 /** How many reps the default window covers. */
 export const DEFAULT_WINDOW_SIZE = 50;
 
-/** Tracing target, seconds per target. */
-export const TRACE_TARGET_SEC_PER_TARGET = 1.0;
+/**
+ * Tracing target, seconds per target. Re-exported from `analytics/benchmarks`,
+ * which is where the whole benchmark ladder is written down.
+ */
+export const TRACE_TARGET_SEC_PER_TARGET = TRACE_GOAL_SEC_PER_TARGET;
 
 /** Perfect-recall rate that counts as GOOD. */
 export const RECALL_GOOD_RATE = 0.95;
@@ -258,6 +265,7 @@ function recognitionCard(
   const id: SkillId = pieceType === 'corner' ? 'corner-recognition' : 'edge-recognition';
   const target = settings.recognitionTargetMs;
   const targetText = `≤ ${formatMs(target)}`;
+  const floor = keyboardFloor(settings);
 
   const filtered = logs.filter(
     (l) => l.mode === 'sticker-recognition' && l.pieceType === pieceType,
@@ -311,7 +319,16 @@ function recognitionCard(
 
   const evidence: string[] = [
     `Median ${formatMs(med)} over ${windowed.length} reps (target ${formatMs(target)}).`,
+    // A typed median is skill + keyboard tax. Saying so here stops a perfectly
+    // good recognition being chased as if the whole rep were memo.
+    `${splitSentence(med, floor)}; only the first part is paid on the cube.`,
   ];
+  const derived = derivationShare(latencies);
+  if (derived > 0) {
+    evidence.push(
+      `${formatPercent(derived)} of reps past 1.5s — the line past which an answer was worked out.`,
+    );
+  }
   if (letters.length > 0) {
     evidence.push(
       `Letters ${joinLetters(letters)} average ${formatMs(letterAvg)}.`,

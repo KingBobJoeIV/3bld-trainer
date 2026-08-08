@@ -47,6 +47,23 @@ describe('SessionSummary', () => {
     expect(weakRows.length).toBeLessThan(letters.length);
   });
 
+  it('bands the session against the typed benchmark, not against targetMs', () => {
+    // 24 reps at 0.85s: on target (median < 1.0s), no derivations. The 0.5s
+    // `targetMs` passed in is the drill's own flag, and must not decide this.
+    const html = render(Array.from({ length: 24 }, (_, i) => rep('ABCD'[i % 4], 850)));
+    expect(html).toContain('Against the benchmark');
+    expect(html).toContain('on target');
+    expect(html).toContain('0.85s typed ≈ 0.50s recognition + 0.35s assumed keyboard');
+  });
+
+  it('calls out a fast median that hides a stalling slice', () => {
+    const html = render([
+      ...Array.from({ length: 18 }, () => rep('A', 600)),
+      ...Array.from({ length: 6 }, () => rep('N', 2200)),
+    ]);
+    expect(html).toContain('still being derived');
+  });
+
   it('renders an empty session without throwing', () => {
     expect(render([])).toContain('No cards were answered.');
   });

@@ -174,3 +174,43 @@
   flex-wrap: wrap;
   justify-content: center;
 }
+
+/* Pace band ---------------------------------------------------------------
+ *
+ * The badge next to a round's s/target. Colour carries the verdict: flowing
+ * and good are the goal, workable is a warning, slow is the fault. Its own
+ * classes rather than the recognition drill's, so the stylesheet a tracing
+ * session loads is the one that styles it.
+ */
+
+.tr__band {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+
+.tr__band--flowing {
+  color: var(--accent);
+  border-color: var(--accent-dim);
+}
+
+.tr__band--good {
+  color: var(--good);
+  border-color: var(--good);
+}
+
+.tr__band--workable {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.tr__band--slow {
+  color: var(--bad);
+  border-color: var(--bad);
+}

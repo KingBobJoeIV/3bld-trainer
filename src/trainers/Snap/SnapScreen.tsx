@@ -17,6 +17,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { useRoute } from '../../app/router';
+import { instantThresholdMs, keyboardFloor } from '../../analytics';
 import { getRecognitionLogs, useSettings } from '../../storage';
 import { ConfigScreen } from '../StickerRecognition/SharedConfig';
 import { StatsView } from '../StickerRecognition/SharedStats';
@@ -43,9 +44,13 @@ export function Snap() {
   const settings = useSettings();
 
   const [config, setConfig] = useState<SnapConfig>(() =>
-    // The snap threshold defaults to the user's own per-sticker goal, so the
-    // drill judges against the target they set in Settings.
-    configFromSnapParams(route.params, { snapMs: settings.recognitionTargetMs }),
+    // The snap threshold is a MENTAL target with the keyboard tax added back —
+    // your measured floor plus ~350ms of recognition. Defaulting it to the
+    // per-sticker goal (a typed 1.0s) would make almost anything a snap, and
+    // hard-coding 500ms would ask a 350ms-floor typist for 150ms of thought.
+    configFromSnapParams(route.params, {
+      snapMs: instantThresholdMs(keyboardFloor(settings).ms),
+    }),
   );
   // A deep link is an explicit request to drill: skip the setup screen.
   const [screen, setScreen] = useState<Screen>(() =>

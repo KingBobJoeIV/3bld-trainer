@@ -41,6 +41,7 @@ import stickerRecognition from './StickerRecognition';
 import reverseRecognition from './ReverseRecognition';
 import snap from './Snap';
 import noDerivation from './NoDerivation';
+import keyboardFloor from './KeyboardFloor';
 import letterPairs from './LetterPairs';
 import pairEncoding from './PairEncoding';
 import tracing from './Tracing';
@@ -86,6 +87,7 @@ export const trainers: TrainerModule[] = [
   reverseRecognition,
   snap,
   noDerivation,
+  keyboardFloor,
   letterPairs,
   pairEncoding,
   tracing,

@@ -41,7 +41,7 @@ import {
   useHelp,
   useTimer,
 } from '../../components';
-import { formatMs, formatPercent } from '../../analytics';
+import { formatMs, formatPercent, secPerTarget, traceBand } from '../../analytics';
 import { isSpeffzLetter } from '../../cube';
 import type { PieceType, SpeffzLetter } from '../../cube';
 import { appendTraceLog, useSettings } from '../../storage';
@@ -73,7 +73,6 @@ import {
   slowestTargets,
   startSequence,
   summarizeTraceSession,
-  targetsPerSec,
 } from './traceInput';
 
 type InputStyle = 'batch' | 'stream';
@@ -425,8 +424,13 @@ export function Tracing() {
           tone: session.rounds && session.accuracy >= 0.9 ? 'good' : 'default',
         },
         {
-          label: 'targets/s',
-          value: session.meanTargetsPerSec ? session.meanTargetsPerSec.toFixed(2) : '–',
+          // Seconds PER TARGET, not targets per second: it is the number the
+          // benchmark is written in, and the one that compares against a
+          // single sticker rep. 10 targets in 8s = 0.80.
+          label: 's/target',
+          value: session.meanTargetsPerSec
+            ? `${(1 / session.meanTargetsPerSec).toFixed(2)}`
+            : '–',
         },
       ]}
     >
@@ -618,7 +622,9 @@ function LatencyList({
 
 function RoundResultView({ result, reveal }: { result: RoundResult; reveal: boolean }) {
   const { attempt, grade } = result;
-  const rate = targetsPerSec(result.targetCount, result.totalTimeMs);
+  // The pace that matters is per target and covers the whole trace: finding
+  // the next piece, reading it, recognising the letter, moving your eyes on.
+  const pace = secPerTarget(result.targetCount, result.totalTimeMs);
   const parity = Boolean(attempt.corner?.parity || attempt.edge?.parity);
 
   // Per-target times are stored corner-first; split them back for display.
@@ -640,8 +646,13 @@ function RoundResultView({ result, reveal }: { result: RoundResult; reveal: bool
         <span>
           targets <b>{result.targetCount}</b>
         </span>
-        <span>
-          targets/s <b>{rate ? rate.toFixed(2) : '–'}</b>
+        <span title={pace ? traceBand(pace).blurb : undefined}>
+          s/target <b>{pace ? pace.toFixed(2) : '–'}</b>
+          {pace ? (
+            <span className={`tr__band tr__band--${traceBand(pace).id}`}>
+              {traceBand(pace).label}
+            </span>
+          ) : null}
         </span>
         <span>
           cycle breaks <b>{result.cycleBreaks}</b>
@@ -750,7 +761,15 @@ function SessionSummary({
           tone={session.perfect === session.rounds ? 'tone-good' : undefined}
         />
         <Tile value={formatPercent(session.accuracy)} label="accuracy" />
-        <Tile value={session.meanTargetsPerSec.toFixed(2)} label="mean targets/s" />
+        <Tile
+          value={session.meanTargetsPerSec ? (1 / session.meanTargetsPerSec).toFixed(2) : '–'}
+          label="mean s/target"
+          tone={
+            session.meanTargetsPerSec && 1 / session.meanTargetsPerSec <= 1
+              ? 'tone-good'
+              : undefined
+          }
+        />
         <Tile value={formatMs(session.meanTimeMs, 1)} label="mean time" />
         <Tile value={String(session.totalTargets)} label="targets traced" />
       </div>

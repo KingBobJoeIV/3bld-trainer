@@ -10,7 +10,7 @@ stored in `localStorage` — no account, no server, no network calls.
 ```sh
 npm install
 npm run dev        # http://localhost:5173
-npm test           # vitest, 580+ tests
+npm test           # vitest, 760+ tests
 npm run build      # tsc -b && vite build
 npm run lint       # oxlint
 ```
@@ -25,6 +25,7 @@ Each trainer is a folder under `src/trainers/` registered in
 | `#/sticker-recognition` | A sticker lights up on the cube; type its Speffz letter. One keypress, no Enter. Solved or scrambled cube. |
 | `#/reverse-recognition` | A letter is shown; click that sticker on the cube. |
 | `#/snap` | Blank screen → Space → sticker. First response only, on a deadline. Keyboard or voice. |
+| `#/keyboard-floor` | A giant letter; press that letter. Measures the part of a typed rep that is not recognition. |
 | `#/letter-pairs` | Your word for every pair — dictionary, recall both ways, rapid mode, sequences. |
 | `#/pair-encoding` | Trace a real scramble, then encode the pairs it gives you into your words. |
 | `#/tracing` | Scramble in, target sequence out — timed, per-target or in one go. |
@@ -35,12 +36,72 @@ Each trainer is a folder under `src/trainers/` registered in
 | `#/bottleneck` | Which sub-skill is costing the most seconds, with the drill that fixes it. |
 | `#/weakness-drill` | One button: a prioritised session plan built from what you are actually bad at. |
 | `#/data-export` | Download everything as JSON or CSV, or merge a backup back in. |
-| `#/settings` | Buffers, targets, retention delay, weakness detection, danger zone. |
+| `#/settings` | Buffers, the recognition benchmark and keyboard floor, targets, weakness detection, danger zone. |
 
 Drills are deep-linkable through the query contract in `src/app/router.ts` —
 `#/sticker-recognition?type=corner&weak=1`, `?letters=NQSW&count=20`, and so
 on. The analytics screens hand you those links rather than telling you to go
 and set the drill up yourself.
+
+## What the recognition numbers mean
+
+A typed rep in this app measures four things end to end:
+
+```
+see the sticker → recognise the letter → start the finger → press the key
+└──────────────── the skill ───────────┘└─── the keyboard tax ──────────┘
+```
+
+Only the first half is memo. The second half is a constant you pay in the
+trainer and never pay on the cube: during a solve the letter arrives and you
+carry straight on tracing, with no key to find.
+
+So the benchmark — `src/analytics/benchmarks.ts`, and the default
+`recognitionTargetMs` — is **median under 1.0s typed, with very few reps past
+1.5s**. Not sub-0.5s: at a 0.35s keyboard floor that would be asking for about
+0.15s of actual recognition, which is not a target, it is a coin flip. The
+bands are `reflex` ≤0.5s, `excellent` ≤0.7s, `on target` ≤1.0s, `developing`
+≤1.5s, `deriving` above that.
+
+The goal is a **pair**, not one number, because either half alone can be passed
+by the wrong habit. A median under 1.0s says the common case is recalled; a
+derivation share under 10% says there is no small set of letters you are still
+reasoning out. A set that is quick on twenty letters and stalls for two seconds
+on the other four has a fine median and a derivation problem.
+
+### The keyboard floor
+
+The tax is not a constant you can look up — it depends on the person and the
+keyboard — so `#/keyboard-floor` measures it: a giant letter, the same letter
+pressed, a hundred times. There is nothing to recognise, so the median is your
+visual + motor floor.
+
+The drill is boring on purpose, and two details are load-bearing. Cards are
+separated by a randomised 150–450ms blank, because a letter that appears the
+instant you press a key becomes a rhythm you type to rather than read; a key
+pressed during the blank is a false start and the card is discarded. And the
+floor is the median of the **correct** reps only — a fumble is a different
+event from a slow hit, and a floor is the best the hand can do, not an average
+over mis-hits. Fewer than 30 correct reps, or a median outside 100–1200ms, is
+not saved at all.
+
+Once measured, the floor is subtracted wherever it clarifies a number: the
+session summary and the all-time stats print `0.85s typed ≈ 0.50s recognition
++ 0.35s keyboard`, and the snap and no-derivation drills set their "instant"
+threshold to *your floor plus ~350ms of thinking* rather than to a flat number.
+The subtraction is an estimate — the stages overlap, so real mental time is a
+little larger than the difference — but it is the right shape of answer: no
+amount of drilling stickers will move the keyboard half.
+
+### And then tracing
+
+Once typed recognition is on target, single stickers stop being the useful
+measurement and **tracing pace** takes over. `#/tracing` reports seconds per
+target and `#/dashboard` carries the ladder (1.5 → 1.2 → 1.0 → 0.8s/target,
+over the last five correct traces). A 10-target trace in 8 seconds is 0.8s per
+target *including* finding the next piece, reading its sticker and moving your
+eyes on — far closer to what memo actually is than whether a `K` can be typed
+in 480ms.
 
 ## Snap recognition
 
@@ -144,7 +205,7 @@ and leaves everything else alone.
 ```
 src/
   cube/        Speffz lettering, cube state, scrambles, tracing engine, grading
-  analytics/   pure statistics — aggregates, weakness cutoffs, series, formatting
+  analytics/   pure statistics — aggregates, weakness cutoffs, benchmarks, series
   storage/     localStorage stores (3bld:v1:*), settings, logs, dictionary
   components/  shared UI: cube renderer, results table, sparkline, timer, keys
   trainers/    one folder per drill, plus the registry
@@ -159,7 +220,7 @@ server-renderer smoke tests, since the project has no DOM test environment.
 
 Everything lives under the `3bld:v1:` key namespace in `localStorage`:
 settings, recognition logs, recognition sessions, pair logs, tracing logs, memo
-logs, the pair dictionary, and the weak-pair queue. Clearing site data loses all
+logs, keyboard-floor logs, the pair dictionary, and the weak-pair queue. Clearing site data loses all
 of it, so take a backup from `#/data-export` (or the Settings danger zone)
 before you do anything drastic to the browser profile.
 

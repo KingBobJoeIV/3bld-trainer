@@ -9,12 +9,19 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import { formatMs, formatPercent } from '../../analytics';
+import {
+  formatMs,
+  formatPercent,
+  keyboardFloor,
+  meetsRecognitionGoal,
+  splitSentence,
+} from '../../analytics';
 import { Keycap, ResultsTable, useDrillKeys, useHelp } from '../../components';
 import type { ResultsRow } from '../../components';
-import { navigateHome } from '../../app/router';
+import { navigateHome, navigate } from '../../app/router';
 import { stickerToPieceName } from '../../cube';
 import type { WeakCriteria } from '../../storage';
+import { useSettings } from '../../storage';
 import type { DrillConfig, SessionRep } from './shared';
 import {
   bucketCounts,
@@ -63,7 +70,15 @@ export function SessionSummary({
   onShowStats,
 }: SessionSummaryProps) {
   const help = useHelp();
+  const settings = useSettings();
   const summary = useMemo(() => summarizeSession(reps, targetMs), [reps, targetMs]);
+  // The benchmark is deliberately NOT `targetMs`: it is the fixed typed goal
+  // (median ≤ 1.0s, few derivations), judged net of the keyboard floor.
+  const floor = useMemo(() => keyboardFloor(settings), [settings]);
+  const verdict = useMemo(
+    () => meetsRecognitionGoal(reps.filter((r) => r.correct).map((r) => r.latencyMs), floor),
+    [reps, floor],
+  );
   const cards = useMemo(() => sessionCardStats(reps), [reps]);
   const misses = useMemo(() => missedReps(reps), [reps]);
   const buckets = useMemo(() => latencyBuckets(targetMs), [targetMs]);
@@ -162,6 +177,41 @@ export function SessionSummary({
           />
         </div>
       </section>
+
+      {reps.length > 0 ? (
+        <section className="panel">
+          <h2 className="panel__title">
+            Against the benchmark
+            <span className={`recog-band recog-band--${verdict.band.id}`}>{verdict.band.label}</span>
+          </h2>
+          <p className="panel__note">
+            {verdict.verdict}{' '}
+            {verdict.enoughData ? (
+              <>
+                Median <b>{formatMs(verdict.medianMs)}</b> typed against the 1.0s goal, with{' '}
+                <b>{formatPercent(verdict.derivations)}</b> of reps past 1.5s (the line past which
+                an answer was worked out rather than recalled).
+              </>
+            ) : null}
+          </p>
+          <p className="panel__note dim">
+            {splitSentence(verdict.medianMs, floor)}. On the cube you pay only the first part —
+            the letter arrives and you carry on tracing, with no key to find.
+            {floor.measured ? null : (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => navigate('/keyboard-floor')}
+                >
+                  Measure your floor
+                </button>
+              </>
+            )}
+          </p>
+        </section>
+      ) : null}
 
       {reps.length > 0 ? (
         <section className="panel">

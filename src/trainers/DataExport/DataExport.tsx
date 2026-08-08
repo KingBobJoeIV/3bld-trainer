@@ -19,6 +19,7 @@ import {
   STORE_LABELS,
   removePairLogs,
   storeSize,
+  useFloorLogs,
   useMemoLogs,
   usePairDictionary,
   usePairLogs,
@@ -29,7 +30,7 @@ import {
   useWeakPairHistory,
 } from '../../storage';
 import { findPredatedPairLogs } from './repair';
-import { memosCsv, pairsCsv, recognitionCsv, sessionsCsv, tracesCsv } from './csv';
+import { floorCsv, memosCsv, pairsCsv, recognitionCsv, sessionsCsv, tracesCsv } from './csv';
 import {
   bundleFrom,
   bundleJson,
@@ -53,6 +54,7 @@ export default function DataExport() {
   const pairLogs = usePairLogs();
   const traceLogs = useTraceLogs();
   const memoLogs = useMemoLogs();
+  const floorLogs = useFloorLogs();
   const dictionary = usePairDictionary();
   const weakHistory = useWeakPairHistory();
   const settings = useSettings();
@@ -87,6 +89,7 @@ export default function DataExport() {
           pairLogs,
           traceLogs,
           memoLogs,
+          floorLogs,
           pairDictionary: dictionary,
           weakPairs: weakHistory,
         }),
@@ -98,6 +101,7 @@ export default function DataExport() {
       pairLogs,
       traceLogs,
       memoLogs,
+      floorLogs,
       dictionary,
       weakHistory,
     ],
@@ -139,8 +143,14 @@ export default function DataExport() {
         count: memoLogs.length,
         build: () => memosCsv(memoLogs),
       },
+      {
+        id: 'floor',
+        label: 'Keyboard floor logs',
+        count: floorLogs.length,
+        build: () => floorCsv(floorLogs),
+      },
     ],
-    [recognitionLogs, recognitionSessions, pairLogs, traceLogs, memoLogs, dictionary],
+    [recognitionLogs, recognitionSessions, pairLogs, traceLogs, memoLogs, floorLogs, dictionary],
   );
 
   const exportCsv = useCallback((id: string, build: () => string) => {
