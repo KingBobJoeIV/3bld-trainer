@@ -122,6 +122,23 @@ against the previous window, a smoothed per-rep trend, a per-day trend, the
 letters you actually answered instead, and a one-click drill of just that
 letter.
 
+### Pairs with no word are never timed
+
+A pair you have not encoded has nothing to retrieve, so the drills do not clock
+it: the card names itself unencoded the moment it is dealt and opens the add
+form, and what gets logged is an *encounter* — zero latency, ungraded — which
+is enough to keep the pair on the dictionary's to-do list. No latency figure
+anywhere counts those reps.
+
+This matters because the alternative is self-defeating. Timing them meant the
+seconds spent realising you had no word became that pair's recorded latency, so
+the instant you wrote one it was already flagged weak for being slow — the
+newest entry in your dictionary, condemned before its first real rep.
+
+Logs written before that was true can be cleaned out at `#/data-export` →
+*Repair pair logs*, which removes reps that predate their pair's association
+and leaves everything else alone.
+
 ## Layout
 
 ```
@@ -141,7 +158,19 @@ server-renderer smoke tests, since the project has no DOM test environment.
 ## Data
 
 Everything lives under the `3bld:v1:` key namespace in `localStorage`:
-settings, recognition logs, pair logs, tracing logs, memo logs, the pair
-dictionary, and the weak-pair queue. Clearing site data loses all of it, so
-take a backup from `#/data-export` (or the Settings danger zone) before you do
-anything drastic to the browser profile.
+settings, recognition logs, recognition sessions, pair logs, tracing logs, memo
+logs, the pair dictionary, and the weak-pair queue. Clearing site data loses all
+of it, so take a backup from `#/data-export` (or the Settings danger zone)
+before you do anything drastic to the browser profile.
+
+`recognitionSessions` is the one store the others join against. A recognition
+rep is ambiguous on its own — `letter: C, correct: true` could be an A–L warm-up
+on a solved cube or a single-sticker trace on a scrambled one, and in
+scrambled + "where it belongs" mode the rep is filed under the *target* letter,
+so it looks identical to an ordinary position rep. Each session therefore writes
+one record with its setup (piece scope, letter pool, cube mode, answer mode,
+weak filtering, length, and any deadline/threshold the drill uses), and every
+rep carries its `sessionId`. The config is stored once rather than copied onto
+all 20 000 reps; the CSV export joins it back onto every row so a spreadsheet
+can filter on `cube` or `letters` directly. Reps logged before sessions were
+recorded have no `sessionId`, and their setup is not recoverable.

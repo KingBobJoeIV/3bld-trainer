@@ -19,6 +19,7 @@ import {
   snapCardStats,
   snapOutcome,
   snapSubtitle,
+  storedOutcome,
   summarizeSnap,
   worstSnapCards,
 } from './snap';
@@ -59,6 +60,25 @@ describe('snapOutcome', () => {
     expect(outcomeTone('miss')).toBe('tone-bad');
     expect(outcomeTone('timeout')).toBe('tone-bad');
     expect(outcomeLabel('hesitant')).toBe('too slow');
+  });
+});
+
+describe('storedOutcome', () => {
+  it('writes each verdict under the shared recognition name', () => {
+    expect(storedOutcome('snap')).toBe('instant');
+    expect(storedOutcome('hesitant')).toBe('direct');
+    expect(storedOutcome('miss')).toBe('wrong');
+    expect(storedOutcome('timeout')).toBe('timeout');
+  });
+
+  it('keeps snap and hesitant apart — the distinction `correct` loses', () => {
+    // Both are correct answers; only the outcome says which one you knew.
+    expect(storedOutcome('snap')).not.toBe(storedOutcome('hesitant'));
+  });
+
+  it('never invents an outcome the no-derivation drill owns', () => {
+    const stored = (['snap', 'hesitant', 'miss', 'timeout'] as const).map(storedOutcome);
+    expect(stored).not.toContain('pass');
   });
 });
 

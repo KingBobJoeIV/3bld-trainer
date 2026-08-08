@@ -44,7 +44,7 @@
 
 import type { PieceType, RNG, SpeffzLetter } from '../../cube';
 import { paramFlag, paramNumber } from '../../app/router';
-import type { AnswerInput } from '../../storage';
+import type { AnswerInput, RecognitionOutcome } from '../../storage';
 import { mean, median, percentile } from '../../analytics';
 import type { CardItem, DrillConfig } from '../StickerRecognition/shared';
 import {
@@ -199,6 +199,34 @@ export function outcomeTone(outcome: SnapOutcome): 'tone-good' | 'tone-warn' | '
 /** True for the one outcome that counts as knowing the sticker. */
 export function isSnap(outcome: SnapOutcome): boolean {
   return outcome === 'snap';
+}
+
+/**
+ * The stored form of an outcome.
+ *
+ * Snap's four verdicts are the same four events {@link RecognitionOutcome}
+ * already names — a threshold was met, a threshold was missed but the answer
+ * arrived, a wrong letter, or nothing at all — so they are written under those
+ * names rather than adding `snap`/`hesitant`/`miss` as synonyms. That keeps one
+ * vocabulary across both drills, so anything grouping reps by outcome works
+ * over snap and no-derivation together without a translation table.
+ *
+ * `snap` and `hesitant` are a verdict against {@link SnapConfig.snapMs}, exactly
+ * as `instant` and `direct` are one against no-derivation's `instantMs`. Which
+ * threshold applied is on the rep's session record, so nothing is lost: `mode`
+ * says which drill, `snapMs` says what the bar was.
+ */
+export function storedOutcome(outcome: SnapOutcome): RecognitionOutcome {
+  switch (outcome) {
+    case 'snap':
+      return 'instant';
+    case 'hesitant':
+      return 'direct';
+    case 'miss':
+      return 'wrong';
+    case 'timeout':
+      return 'timeout';
+  }
 }
 
 // ---------------------------------------------------------------------------

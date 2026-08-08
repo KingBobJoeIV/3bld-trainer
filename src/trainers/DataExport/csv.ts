@@ -17,7 +17,15 @@
  * - Rows end with CRLF, the separator the spec mandates and Excel expects.
  */
 
-import type { MemoLog, PairAssociation, PairLog, RecognitionLog, TraceLog } from '../../storage';
+import type {
+  MemoLog,
+  PairAssociation,
+  PairLog,
+  RecognitionLog,
+  RecognitionSession,
+  TraceLog,
+} from '../../storage';
+import { sessionsById } from '../../storage';
 
 /** Anything that can go in a cell. */
 export type CsvValue = string | number | boolean | null | undefined;
@@ -68,11 +76,125 @@ export function toCsv(headers: readonly string[], rows: readonly CsvValue[][]): 
 // Per-store documents
 // ---------------------------------------------------------------------------
 
-/** `letter,pieceType,mode,latencyMs,correct,timestamp` */
-export function recognitionCsv(logs: readonly RecognitionLog[]): string {
+/**
+ * `letter,pieceType,mode,latencyMs,correct,answerLetter,outcome,input,timestamp,`
+ * `sessionId,scope,letters,preset,cube,answerMode,weakOnly,weighted,`
+ * `sessionCount,deadlineMs,snapMs,instantMs`
+ *
+ * The session is **joined onto every row** rather than left as a foreign key.
+ * The point of this file is that it opens in a spreadsheet and filters — `cube =
+ * scrambled`, `letters = ABCDEFGHIJKL` — without a second table and a lookup, so
+ * the config is repeated per rep here even though it is stored once.
+ *
+ * Reps logged before sessions were recorded leave every session column empty.
+ * That is the honest rendering: their setup was never written down, and an empty
+ * cell will not be mistaken for "solved cube, A–X".
+ */
+export function recognitionCsv(
+  logs: readonly RecognitionLog[],
+  sessions: readonly RecognitionSession[] = [],
+): string {
+  const byId = sessionsById(sessions);
   return toCsv(
-    ['letter', 'pieceType', 'mode', 'latencyMs', 'correct', 'timestamp'],
-    logs.map((l) => [l.letter, l.pieceType, l.mode, l.latencyMs, l.correct, l.timestamp]),
+    [
+      'letter',
+      'pieceType',
+      'mode',
+      'latencyMs',
+      'correct',
+      'answerLetter',
+      'outcome',
+      'input',
+      'timestamp',
+      'sessionId',
+      'scope',
+      'letters',
+      'preset',
+      'cube',
+      'answerMode',
+      'weakOnly',
+      'weighted',
+      'sessionCount',
+      'deadlineMs',
+      'snapMs',
+      'instantMs',
+    ],
+    logs.map((l) => {
+      const s = l.sessionId ? byId.get(l.sessionId) : undefined;
+      return [
+        l.letter,
+        l.pieceType,
+        l.mode,
+        l.latencyMs,
+        l.correct,
+        l.answerLetter ?? null,
+        l.outcome ?? null,
+        l.input ?? null,
+        l.timestamp,
+        l.sessionId ?? null,
+        s?.scope ?? null,
+        s?.letters ?? null,
+        s?.preset ?? null,
+        s?.cube ?? null,
+        s?.answer ?? null,
+        s?.weakOnly ?? null,
+        s?.weighted ?? null,
+        s?.count ?? null,
+        s?.deadlineMs ?? null,
+        s?.snapMs ?? null,
+        s?.instantMs ?? null,
+      ];
+    }),
+  );
+}
+
+/**
+ * `id,timestamp,mode,scope,letters,preset,weakOnly,weighted,count,cube,answer,`
+ * `deadlineMs,snapMs,instantMs,revealMs,gate,input`
+ *
+ * One row per session — the same setups the recognition rows carry, without the
+ * repetition, for counting how many A–L scrambled sets you actually ran.
+ */
+export function sessionsCsv(sessions: readonly RecognitionSession[]): string {
+  return toCsv(
+    [
+      'id',
+      'timestamp',
+      'mode',
+      'scope',
+      'letters',
+      'preset',
+      'weakOnly',
+      'weighted',
+      'count',
+      'cube',
+      'answer',
+      'deadlineMs',
+      'snapMs',
+      'instantMs',
+      'revealMs',
+      'gate',
+      'input',
+    ],
+    sessions.map((s) => [
+      s.id,
+      s.timestamp,
+      s.mode,
+      s.scope,
+      s.letters,
+      s.preset,
+      s.weakOnly,
+      s.weighted,
+      s.count,
+      s.cube,
+      s.answer,
+      s.deadlineMs,
+      s.snapMs,
+      s.instantMs,
+      s.revealMs,
+      s.gate,
+      s.input,
+    ]),
   );
 }
 

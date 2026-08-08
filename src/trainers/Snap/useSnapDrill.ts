@@ -54,9 +54,11 @@ import {
   configLetters,
   isWeakCard,
   pickNextCard,
+  sessionRecordFrom,
 } from '../StickerRecognition/shared';
+import { useDrillSession } from '../StickerRecognition/useDrillSession';
 import type { SnapConfig, SnapOutcome, SnapRep } from './snap';
-import { armDelayMs, autoGateDelayMs, feedbackMs, snapOutcome } from './snap';
+import { armDelayMs, autoGateDelayMs, feedbackMs, snapOutcome, storedOutcome } from './snap';
 
 /** Where the current card is in the loop. */
 export type SnapPhase = 'gate' | 'arming' | 'live' | 'feedback' | 'done';
@@ -155,6 +157,19 @@ export function useSnapDrill({
   const weightsRef = useRef(built.weights);
   weightsRef.current = built.weights;
 
+  // The thresholds go in alongside the config: a `snap` at a 400ms bar and one
+  // at 1000ms are not the same result, and the rep alone cannot tell you which.
+  const sessionId = useDrillSession(
+    () =>
+      sessionRecordFrom(MODE, config, {
+        snapMs: config.snapMs,
+        deadlineMs: config.deadlineMs,
+        gate: config.gate,
+        input: config.input,
+      }),
+    built,
+  );
+
   const [phase, setPhase] = useState<SnapPhase>('gate');
   const [card, setCard] = useState<CardItem | null>(null);
   const [reps, setReps] = useState<SnapRep[]>([]);
@@ -227,7 +242,11 @@ export function useSnapDrill({
         letter: correctLetter,
         latencyMs,
         correct: rep.correct,
+        // `correct` alone folds a snap and a hesitant answer together, which is
+        // the distinction this whole drill exists to draw. See `storedOutcome`.
+        outcome: storedOutcome(outcome),
         input,
+        sessionId: sessionId(),
         ...(answerLetter ? { answerLetter } : {}),
       });
 
@@ -236,7 +255,7 @@ export function useSnapDrill({
       repCountRef.current += 1;
       setPhase('feedback');
     },
-    [],
+    [sessionId],
   );
 
   const answer = useCallback(

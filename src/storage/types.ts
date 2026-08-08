@@ -35,19 +35,119 @@ export type AnswerInput = 'key' | 'voice';
 /**
  * A finer verdict than `correct`, on the drills that draw one.
  *
- * Written by `no-derivation`, whose whole point is that "correct" hides four
- * very different events (see `src/trainers/NoDerivation`):
+ * Written by `no-derivation` and `snap`, both of which exist because "correct"
+ * hides events that are not the same result at all:
  *
- * - `instant`  — recalled inside the instant threshold. Associative.
- * - `direct`   — recalled inside the deadline. Real recall, still developing.
+ * - `instant`  — arrived inside the drill's immediate threshold. Associative.
+ * - `direct`   — arrived after it but before the deadline. Real recall, still
+ *                developing.
  * - `pass`     — the user declared they did not know it, rather than deriving.
+ *                `no-derivation` only; snap has no pass key.
  * - `timeout`  — nothing arrived before the deadline.
  * - `wrong`    — a wrong letter: a confusion, not a gap.
  *
- * Absent on every other mode and on all older records — always read it as
+ * The two drills use one vocabulary rather than a set of synonyms each, so
+ * grouping reps by outcome works across both. Which threshold `instant` was
+ * judged against is on the rep's {@link RecognitionSession} — `instantMs` for
+ * `no-derivation`, `snapMs` for `snap` (where `instant`/`direct` are the drill's
+ * own "snap" and "hesitant").
+ *
+ * Absent on the two plain recognition modes and on all older records —
+ * including every `snap` rep logged before it was persisted. Always read it as
  * optional.
  */
 export type RecognitionOutcome = 'instant' | 'direct' | 'pass' | 'timeout' | 'wrong';
+
+/**
+ * Which slice of the alphabet a session drew from.
+ *
+ * Lives here rather than in the trainer because it is now persisted, on
+ * {@link RecognitionSession}. `src/trainers/StickerRecognition/shared` re-exports
+ * it, so drills keep importing it from there.
+ */
+export type PoolPreset = 'all' | 'a-l' | 'm-x' | 'custom';
+
+/**
+ * What the cube under the highlight looked like.
+ *
+ * - `'solved'`    — the plain solved cube (the original drill).
+ * - `'scrambled'` — a fresh random scramble per card, so the highlight has to be
+ *                   found among realistic colour noise.
+ *
+ * Only the *sticker* trainer offers this; reverse recognition always clicks on a
+ * solved cube.
+ */
+export type CubeMode = 'solved' | 'scrambled';
+
+/**
+ * What a card asked for.
+ *
+ * - `'position'` — the Speffz letter of the highlighted POSITION. On a solved
+ *   cube this is the only possibility.
+ * - `'target'`   — the letter of where the sticker *currently sitting* in the
+ *   highlighted position belongs. Single-sticker tracing.
+ *
+ * This is the distinction that makes a rep unreadable without its session: in
+ * `scrambled` + `target` a rep is filed under the target letter, which looks
+ * exactly like an ordinary position rep.
+ */
+export type AnswerMode = 'position' | 'target';
+
+/**
+ * Which pieces a session drew from. `'mixed'` draws corners AND edges, so it is
+ * broader than any single rep's `pieceType`.
+ *
+ * Structurally identical to `DrillPieceType` in `src/app/router` — declared
+ * separately so the storage layer does not depend on the router.
+ */
+export type SessionScope = 'corner' | 'edge' | 'mixed';
+
+/**
+ * The setup one recognition session ran with.
+ *
+ * Written ONCE per session — on its first rep — and pointed at by every rep's
+ * {@link RecognitionLog.sessionId}. It is a separate record rather than eight
+ * more fields on each rep because reps are capped at 20 000 (`LOG_CAP`) and
+ * copying the config onto all of them would roughly double the recognition
+ * store, for data that is identical across a whole session. The CSV export
+ * joins the two back together, so an external viewer still gets flat rows.
+ *
+ * Nothing derivable from the reps is duplicated here: rep count, end time,
+ * accuracy and latencies all come from grouping the logs by `sessionId`.
+ */
+export interface RecognitionSession {
+  id: string;
+  /** When the session's first rep was logged. */
+  timestamp: string;
+  mode: RecognitionMode;
+  /** The pieces drawn from — `'mixed'` means both. */
+  scope: SessionScope;
+  /** The pool, in Speffz order, e.g. `"ABCDEFGHIJKL"`. Always the full list. */
+  letters: string;
+  /** Which pool button produced {@link letters}. */
+  preset: PoolPreset;
+  /** Restricted to letters currently flagged weak. */
+  weakOnly: boolean;
+  /** Weak letters sampled more often than the rest. */
+  weighted: boolean;
+  /** Cards the session was set to run; `null` is endless. */
+  count: number | null;
+  cube: CubeMode;
+  /** The *effective* answer mode — always `'position'` on a solved cube. */
+  answer: AnswerMode;
+  /** `snap` / `no-derivation`: the deadline in ms. `null` is snap's "no deadline". */
+  deadlineMs?: number | null;
+  /** `snap`: at or under this, a correct answer is a snap rather than hesitant. */
+  snapMs?: number;
+  /** `no-derivation`: at or under this, a correct answer is `instant`. */
+  instantMs?: number;
+  /** `no-derivation`: how long a failed card's answer was held on screen, in ms. */
+  revealMs?: number;
+  /** `snap`: how the next card was released (`'space'` or `'auto'`). */
+  gate?: string;
+  /** `snap`: keyboard or voice. */
+  input?: AnswerInput;
+}
 
 /**
  * One recognition rep.
@@ -57,7 +157,8 @@ export type RecognitionOutcome = 'instant' | 'direct' | 'pass' | 'timeout' | 'wr
  * - `snap`                — blank screen, then a sticker; the FIRST response is
  *   the answer and it is under a deadline. Kept as its own mode because its
  *   latencies are a different measurement (see `src/trainers/Snap`) and would
- *   otherwise be averaged in with self-paced recognition reps.
+ *   otherwise be averaged in with self-paced recognition reps. Its `outcome`
+ *   separates a snap from a merely correct answer.
  * - `no-derivation`       — a sticker under a hard deadline with an explicit
  *   "I don't know it" key, so a derived answer is never banked as a success.
  *   Its own mode for the same reason as `snap`. Reps the user marked as typos
@@ -78,6 +179,15 @@ export interface RecognitionLog {
   input?: AnswerInput;
   /** How the rep ended, when the drill distinguishes more than right/wrong. */
   outcome?: RecognitionOutcome;
+  /**
+   * The {@link RecognitionSession} this rep belongs to — which tells you the
+   * letter pool, cube mode and answer mode it was drilled under.
+   *
+   * Absent on every rep logged before sessions were recorded. Read those as
+   * "setup unknown" rather than assuming the defaults: they are exactly the
+   * records whose provenance cannot be recovered.
+   */
+  sessionId?: string;
 }
 
 // ---------------------------------------------------------------------------

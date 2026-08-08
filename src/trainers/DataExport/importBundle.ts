@@ -27,6 +27,7 @@ import type {
   PairDictionary,
   PairLog,
   RecognitionLog,
+  RecognitionSession,
   TraceLog,
   WeakPairEntry,
 } from '../../storage';
@@ -35,11 +36,13 @@ import {
   appendMemoLogs,
   appendPairLogs,
   appendRecognitionLogs,
+  appendRecognitionSessions,
   appendTraceLogs,
   getMemoLogs,
   getPairDictionary,
   getPairLogs,
   getRecognitionLogs,
+  getRecognitionSessions,
   getTraceLogs,
   getWeakPairKeys,
   normalizePair,
@@ -54,6 +57,7 @@ import {
 export interface ValidatedBundle {
   exportedAt: string | null;
   recognitionLogs: RecognitionLog[];
+  recognitionSessions: RecognitionSession[];
   pairLogs: PairLog[];
   traceLogs: TraceLog[];
   memoLogs: MemoLog[];
@@ -98,6 +102,27 @@ function isRecognitionLog(value: unknown): value is RecognitionLog {
     typeof v.letter === 'string' &&
     num(v.latencyMs) &&
     typeof v.correct === 'boolean'
+  );
+}
+
+/**
+ * Deliberately lenient about the optional drill-specific fields: a session whose
+ * `snapMs` is junk is still worth keeping, because its pool and cube mode are
+ * what the reps pointing at it need.
+ */
+function isRecognitionSession(value: unknown): value is RecognitionSession {
+  if (!isStamped(value)) return false;
+  const v = value as unknown as RecognitionSession;
+  return (
+    (v.mode === 'sticker-recognition' ||
+      v.mode === 'reverse-recognition' ||
+      v.mode === 'snap' ||
+      v.mode === 'no-derivation') &&
+    (v.scope === 'corner' || v.scope === 'edge' || v.scope === 'mixed') &&
+    typeof v.letters === 'string' &&
+    (v.cube === 'solved' || v.cube === 'scrambled') &&
+    (v.answer === 'position' || v.answer === 'target') &&
+    (num(v.count) || v.count === null)
   );
 }
 
@@ -185,6 +210,7 @@ export function validateBundle(value: unknown): ValidationResult {
 
   const known = [
     'recognitionLogs',
+    'recognitionSessions',
     'pairLogs',
     'traceLogs',
     'memoLogs',
@@ -201,6 +227,7 @@ export function validateBundle(value: unknown): ValidationResult {
   }
 
   const recognition = collect(value.recognitionLogs, isRecognitionLog);
+  const sessions = collect(value.recognitionSessions, isRecognitionSession);
   const pairs = collect(value.pairLogs, isPairLog);
   const traces = collect(value.traceLogs, isTraceLog);
   const memos = collect(value.memoLogs, isMemoLog);
@@ -221,6 +248,7 @@ export function validateBundle(value: unknown): ValidationResult {
 
   const dropped: Record<string, number> = {
     recognitionLogs: recognition.dropped,
+    recognitionSessions: sessions.dropped,
     pairLogs: pairs.dropped,
     traceLogs: traces.dropped,
     memoLogs: memos.dropped,
@@ -238,6 +266,7 @@ export function validateBundle(value: unknown): ValidationResult {
 
   const total =
     recognition.kept.length +
+    sessions.kept.length +
     pairs.kept.length +
     traces.kept.length +
     memos.kept.length +
@@ -253,6 +282,7 @@ export function validateBundle(value: unknown): ValidationResult {
     bundle: {
       exportedAt: typeof value.exportedAt === 'string' ? value.exportedAt : null,
       recognitionLogs: recognition.kept,
+      recognitionSessions: sessions.kept,
       pairLogs: pairs.kept,
       traceLogs: traces.kept,
       memoLogs: memos.kept,
@@ -321,6 +351,14 @@ export function mergeBundle(bundle: ValidatedBundle): ImportResult {
   const reports: StoreImportReport[] = [
     mergeLogs('Recognition logs', bundle.recognitionLogs, getRecognitionLogs(), (r) =>
       appendRecognitionLogs(r),
+    ),
+    // Same id-keyed merge, so the reps above keep pointing at their setup
+    // whichever order the two stores arrive in.
+    mergeLogs(
+      'Recognition sessions',
+      bundle.recognitionSessions,
+      getRecognitionSessions(),
+      (r) => appendRecognitionSessions(r),
     ),
     mergeLogs('Pair logs', bundle.pairLogs, getPairLogs(), (r) => appendPairLogs(r)),
     mergeLogs('Tracing logs', bundle.traceLogs, getTraceLogs(), (r) => appendTraceLogs(r)),

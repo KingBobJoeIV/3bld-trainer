@@ -5,8 +5,9 @@
  *
  * Everything both recognition trainers need that is NOT React:
  *
- * - the session config (piece type, letter pool, weak filtering, length) and
- *   how a route query string maps onto it,
+ * - the session config (piece type, letter pool, weak filtering, length), how a
+ *   route query string maps onto it, and how it is flattened into the
+ *   `RecognitionSession` record the reps are filed against,
  * - card scheduling: which (letter, pieceType) cards a config produces, how
  *   weak cards are filtered or up-weighted, and how the next card is drawn
  *   without ever repeating the previous one,
@@ -25,8 +26,13 @@ import { ALL_LETTERS } from '../../cube';
 import type { DrillPieceType } from '../../app/router';
 import { paramCount, paramLetters, paramPieceType, paramWeak, parseLetterPool } from '../../app/router';
 import type {
+  AnswerMode,
+  CubeMode,
+  NewLog,
+  PoolPreset,
   RecognitionLog,
   RecognitionMode,
+  RecognitionSession,
   WeakCriteria,
   WeakThresholds,
 } from '../../storage';
@@ -46,34 +52,17 @@ import {
 // Config
 // ---------------------------------------------------------------------------
 
-/** Which slice of the alphabet a session draws from. */
-export type PoolPreset = 'all' | 'a-l' | 'm-x' | 'custom';
-
 /**
- * What the cube under the highlight looks like.
+ * The three config vocabularies live in `src/storage/types` now that they are
+ * persisted on a {@link RecognitionSession}, and are re-exported here so every
+ * drill keeps importing them from the module that owns the config.
  *
- * - `'solved'`     — the plain solved cube (the original drill).
- * - `'scrambled'`  — a fresh random scramble per card, so the highlight has to
- *                    be found among realistic colour noise.
- *
- * Only the *sticker* trainer offers this; reverse recognition always clicks on
- * a solved cube, and leaves this at its default.
+ * - `PoolPreset` — which slice of the alphabet a session draws from.
+ * - `CubeMode`   — solved cube, or a fresh scramble behind every card.
+ * - `AnswerMode` — the position's letter, or where its sticker belongs.
+ *   Meaningless while the cube is solved; see {@link effectiveAnswerMode}.
  */
-export type CubeMode = 'solved' | 'scrambled';
-
-/**
- * What a scrambled card asks for.
- *
- * - `'position'` — the Speffz letter of the highlighted POSITION. Identical to
- *   the solved-cube answer (letters are attached to positions, never colours);
- *   the scramble is purely visual noise.
- * - `'target'`   — the letter of where the sticker *currently sitting* in the
- *   highlighted position belongs. Single-sticker tracing.
- *
- * Meaningless while {@link CubeMode} is `'solved'` — see
- * {@link effectiveAnswerMode}.
- */
-export type AnswerMode = 'position' | 'target';
+export type { AnswerMode, CubeMode, PoolPreset };
 
 /** A recognition session's setup. Shared by both recognition trainers. */
 export interface DrillConfig {
@@ -241,6 +230,58 @@ export function configToParams(config: DrillConfig): Record<string, string> {
     out.answer = effectiveAnswerMode(config);
   }
   return out;
+}
+
+/**
+ * The drill-specific numbers worth keeping alongside a session's config,
+ * because they change what its latencies mean: a 1.5s deadline and a 3s one
+ * produce different timeout rates from identical recognition.
+ *
+ * All optional — plain sticker and reverse recognition have none of them.
+ */
+export interface SessionParams {
+  deadlineMs?: number | null;
+  snapMs?: number;
+  instantMs?: number;
+  revealMs?: number;
+  gate?: string;
+  input?: RecognitionSession['input'];
+}
+
+/**
+ * Flatten a config into the record that will be stored for the session.
+ *
+ * `letters` is written out in full rather than as a preset alone, so a custom
+ * pool is readable years later and `preset: 'all'` still says which alphabet
+ * "all" meant. `answer` is the *effective* mode, so a solved-cube session never
+ * claims to have been asking for targets.
+ *
+ * Pure: it does not write anything. See `useDrillSession`.
+ */
+export function sessionRecordFrom(
+  mode: RecognitionMode,
+  config: DrillConfig,
+  params: SessionParams = {},
+): NewLog<RecognitionSession> {
+  return {
+    mode,
+    scope: config.pieceType,
+    letters: configLetters(config).join(''),
+    preset: config.preset,
+    weakOnly: config.weakOnly,
+    weighted: config.weighted,
+    count: config.count,
+    cube: config.cube,
+    answer: effectiveAnswerMode(config),
+    // Spread only what this drill actually has, so a sticker session's record
+    // does not carry a row of empty snap fields.
+    ...(params.deadlineMs !== undefined ? { deadlineMs: params.deadlineMs } : {}),
+    ...(params.snapMs !== undefined ? { snapMs: params.snapMs } : {}),
+    ...(params.instantMs !== undefined ? { instantMs: params.instantMs } : {}),
+    ...(params.revealMs !== undefined ? { revealMs: params.revealMs } : {}),
+    ...(params.gate !== undefined ? { gate: params.gate } : {}),
+    ...(params.input !== undefined ? { input: params.input } : {}),
+  };
 }
 
 /**

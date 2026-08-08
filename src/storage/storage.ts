@@ -30,6 +30,7 @@ export const STORAGE_PREFIX = '3bld:v1:';
 export type StoreName =
   | 'settings'
   | 'recognitionLogs'
+  | 'recognitionSessions'
   | 'pairLogs'
   | 'traceLogs'
   | 'memoLogs'
@@ -40,6 +41,7 @@ export type StoreName =
 export const ALL_STORES: readonly StoreName[] = [
   'settings',
   'recognitionLogs',
+  'recognitionSessions',
   'pairLogs',
   'traceLogs',
   'memoLogs',
@@ -51,6 +53,7 @@ export const ALL_STORES: readonly StoreName[] = [
 export const STORE_LABELS: Record<StoreName, string> = {
   settings: 'Settings',
   recognitionLogs: 'Recognition logs',
+  recognitionSessions: 'Recognition sessions',
   pairLogs: 'Pair logs',
   traceLogs: 'Tracing logs',
   memoLogs: 'Memo logs',

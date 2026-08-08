@@ -40,7 +40,9 @@ import {
   configLetters,
   isWeakCard,
   pickNextCard,
+  sessionRecordFrom,
 } from './shared';
+import { useDrillSession } from './useDrillSession';
 
 /** How the user answered a card. */
 export interface DrillAnswer {
@@ -151,6 +153,10 @@ export function useRecognitionDrill({
   const weightsRef = useRef(built.weights);
   weightsRef.current = built.weights;
 
+  // Keyed on `built`, which is the session: it is rebuilt by `restart` and by
+  // any config change that would reshuffle the deck.
+  const sessionId = useDrillSession(() => sessionRecordFrom(mode, config), built);
+
   const [card, setCard] = useState<CardItem | null>(() =>
     built.pool.length > 0 ? pickNextCard(built.pool, null, built.weights, rngRef.current) : null,
   );
@@ -239,6 +245,7 @@ export function useRecognitionDrill({
         letter,
         latencyMs,
         correct: answer.correct,
+        sessionId: sessionId(),
         ...(answer.answerLetter ? { answerLetter: answer.answerLetter } : {}),
       });
 
@@ -272,7 +279,7 @@ export function useRecognitionDrill({
         else advance();
       }, wrongHoldMs);
     },
-    [advance, count, mode, wrongHoldMs],
+    [advance, count, mode, sessionId, wrongHoldMs],
   );
 
   const togglePause = useCallback(() => {

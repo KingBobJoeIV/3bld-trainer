@@ -52,7 +52,9 @@ import {
   cardWeights,
   configLetters,
   isWeakCard,
+  sessionRecordFrom,
 } from '../StickerRecognition/shared';
+import { useDrillSession } from '../StickerRecognition/useDrillSession';
 import type { NoDerivationConfig, RecallOutcome, RecallRep, ReviewEntry } from './noDerivation';
 import {
   dropReviewsFrom,
@@ -168,6 +170,18 @@ export function useNoDerivationDrill({
   poolRef.current = built.pool;
   const weightsRef = useRef(built.weights);
   weightsRef.current = built.weights;
+
+  // The thresholds matter as much as the pool here: `instant` vs `direct` is a
+  // verdict against `instantMs`, and every `timeout` is one against `deadlineMs`.
+  const sessionId = useDrillSession(
+    () =>
+      sessionRecordFrom(MODE, config, {
+        instantMs: config.instantMs,
+        deadlineMs: config.deadlineMs,
+        revealMs: config.revealMs,
+      }),
+    built,
+  );
 
   const [card, setCard] = useState<CardItem | null>(() =>
     built.pool.length > 0
@@ -297,6 +311,7 @@ export function useNoDerivationDrill({
         latencyMs,
         correct,
         outcome,
+        sessionId: sessionId(),
         ...(answerLetter ? { answerLetter } : {}),
       });
 
@@ -342,7 +357,7 @@ export function useNoDerivationDrill({
         else advance();
       }, hold);
     },
-    [advance, count, revealMs, setQueue],
+    [advance, count, revealMs, sessionId, setQueue],
   );
 
   /** True when a response should be ignored: no card, held, paused or over. */

@@ -7,9 +7,12 @@
  *
  * ```json
  * { "exportedAt": "...", "settings": {...}, "recognitionLogs": [...],
- *   "pairLogs": [...], "traceLogs": [...], "memoLogs": [...],
- *   "pairDictionary": {...}, "weakPairs": [...] }
+ *   "recognitionSessions": [...], "pairLogs": [...], "traceLogs": [...],
+ *   "memoLogs": [...], "pairDictionary": {...}, "weakPairs": [...] }
  * ```
+ *
+ * `recognitionSessions` is the only store the others join against: each
+ * recognition rep's `sessionId` names the setup it was drilled under.
  *
  * It is pretty-printed on purpose: this is a backup a human may need to read,
  * diff or hand-edit, and two megabytes of one-line JSON helps nobody.
@@ -22,6 +25,7 @@ import type {
   MemoLog,
   PairLog,
   RecognitionLog,
+  RecognitionSession,
   Settings,
   TraceLog,
   WeakPairEntry,
@@ -32,6 +36,7 @@ import {
   getPairDictionary,
   getPairLogs,
   getRecognitionLogs,
+  getRecognitionSessions,
   getSettings,
   getTraceLogs,
   getWeakPairHistory,
@@ -43,6 +48,8 @@ export interface ExportBundle {
   exportedAt: string;
   settings: Settings;
   recognitionLogs: RecognitionLog[];
+  /** The setups behind the recognition reps, joined by `RecognitionLog.sessionId`. */
+  recognitionSessions: RecognitionSession[];
   pairLogs: PairLog[];
   traceLogs: TraceLog[];
   memoLogs: MemoLog[];
@@ -64,6 +71,7 @@ export function buildBundle(now: Date = new Date()): ExportBundle {
     {
       settings: getSettings(),
       recognitionLogs: getRecognitionLogs(),
+      recognitionSessions: getRecognitionSessions(),
       pairLogs: getPairLogs(),
       traceLogs: getTraceLogs(),
       memoLogs: getMemoLogs(),

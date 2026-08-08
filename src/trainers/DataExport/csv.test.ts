@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import type { MemoLog, PairLog, RecognitionLog, TraceLog } from '../../storage';
+import type {
+  MemoLog,
+  PairLog,
+  RecognitionLog,
+  RecognitionSession,
+  TraceLog,
+} from '../../storage';
 import {
   CSV_EOL,
   escapeCsvField,
   memosCsv,
   pairsCsv,
   recognitionCsv,
+  sessionsCsv,
   toCsv,
   toCsvRow,
   tracesCsv,
@@ -102,13 +109,72 @@ describe('per-store documents', () => {
     },
   ];
 
+  const session: RecognitionSession = {
+    id: 's1',
+    timestamp: '2026-08-07T09:59:00.000Z',
+    mode: 'no-derivation',
+    scope: 'mixed',
+    letters: 'ABCDEFGHIJKL',
+    preset: 'a-l',
+    weakOnly: false,
+    weighted: true,
+    count: 50,
+    cube: 'scrambled',
+    answer: 'target',
+    instantMs: 1000,
+    deadlineMs: 2000,
+    revealMs: 750,
+  };
+
   it('writes recognition logs in the documented column order', () => {
     expect(recognitionCsv(recognition)).toBe(
       [
-        'letter,pieceType,mode,latencyMs,correct,timestamp',
-        'N,edge,sticker-recognition,1240,false,2026-08-07T10:00:00.000Z',
+        'letter,pieceType,mode,latencyMs,correct,answerLetter,outcome,input,timestamp,' +
+          'sessionId,scope,letters,preset,cube,answerMode,weakOnly,weighted,sessionCount,' +
+          'deadlineMs,snapMs,instantMs',
+        'N,edge,sticker-recognition,1240,false,M,,,2026-08-07T10:00:00.000Z,,,,,,,,,,,,',
       ].join(CSV_EOL),
     );
+  });
+
+  it('joins the session setup onto every rep that has one', () => {
+    const logs: RecognitionLog[] = [
+      {
+        id: '1',
+        timestamp: '2026-08-07T10:00:00.000Z',
+        mode: 'no-derivation',
+        pieceType: 'corner',
+        letter: 'C',
+        latencyMs: 820,
+        correct: true,
+        outcome: 'direct',
+        sessionId: 's1',
+      },
+    ];
+    expect(recognitionCsv(logs, [session]).split(CSV_EOL)[1]).toBe(
+      'C,corner,no-derivation,820,true,,direct,,2026-08-07T10:00:00.000Z,' +
+        's1,mixed,ABCDEFGHIJKL,a-l,scrambled,target,false,true,50,2000,,1000',
+    );
+  });
+
+  it('leaves the session columns empty when the rep names a session that is gone', () => {
+    const logs: RecognitionLog[] = [
+      { ...recognition[0], sessionId: 'vanished' },
+    ];
+    const row = recognitionCsv(logs, [session]).split(CSV_EOL)[1];
+    expect(row.endsWith('vanished,,,,,,,,,,,')).toBe(true);
+  });
+
+  it('writes one row per session, with the drill-specific numbers', () => {
+    expect(sessionsCsv([session]).split(CSV_EOL)[1]).toBe(
+      's1,2026-08-07T09:59:00.000Z,no-derivation,mixed,ABCDEFGHIJKL,a-l,false,true,50,' +
+        'scrambled,target,2000,,1000,750,,',
+    );
+  });
+
+  it('writes an endless session count as an empty field, not a zero', () => {
+    const endless: RecognitionSession = { ...session, count: null };
+    expect(sessionsCsv([endless]).split(CSV_EOL)[1]).toContain(',true,,scrambled,');
   });
 
   it('joins the pair dictionary onto pair logs', () => {
@@ -208,6 +274,7 @@ describe('per-store documents', () => {
 
   it('emits header-only documents for empty stores', () => {
     expect(recognitionCsv([]).split(CSV_EOL)).toHaveLength(1);
+    expect(sessionsCsv([]).split(CSV_EOL)).toHaveLength(1);
     expect(pairsCsv([], {}).split(CSV_EOL)).toHaveLength(1);
     expect(tracesCsv([]).split(CSV_EOL)).toHaveLength(1);
     expect(memosCsv([]).split(CSV_EOL)).toHaveLength(1);

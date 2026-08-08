@@ -11,6 +11,22 @@ const goodRecognition = {
   correct: false,
 };
 
+const goodSession = {
+  id: 's1',
+  timestamp: '2026-08-07T09:59:00.000Z',
+  mode: 'no-derivation',
+  scope: 'mixed',
+  letters: 'ABCDEFGHIJKL',
+  preset: 'a-l',
+  weakOnly: false,
+  weighted: true,
+  count: 50,
+  cube: 'scrambled',
+  answer: 'target',
+  instantMs: 1000,
+  deadlineMs: 2000,
+};
+
 const goodMemo = {
   id: 'm1',
   timestamp: '2026-08-07T10:00:00.000Z',
@@ -116,6 +132,47 @@ describe('validateBundle', () => {
     if (!result.ok) return;
     expect(result.bundle.pairLogs).toEqual([]);
     expect(result.bundle.pairDictionary).toEqual({});
+  });
+
+  it('keeps recognition sessions alongside the reps that point at them', () => {
+    const result = validateBundle({
+      recognitionLogs: [{ ...goodRecognition, sessionId: 's1' }],
+      recognitionSessions: [goodSession],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.bundle.recognitionSessions).toHaveLength(1);
+    expect(result.bundle.recognitionLogs[0].sessionId).toBe('s1');
+  });
+
+  it('accepts a bundle that is nothing but sessions', () => {
+    const result = validateBundle({ recognitionSessions: [goodSession] });
+    expect(result.ok).toBe(true);
+  });
+
+  it('drops sessions whose setup cannot be read, and keeps an endless one', () => {
+    const result = validateBundle({
+      recognitionSessions: [
+        { ...goodSession, id: 's0', count: null }, // endless is legitimate
+        { ...goodSession, id: 's2', cube: 'melted' },
+        { ...goodSession, id: 's3', scope: 'centres' },
+        { ...goodSession, id: 's4', answer: 'vibes' },
+        { ...goodSession, id: 's5', count: 'lots' },
+      ],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.bundle.recognitionSessions.map((s) => s.id)).toEqual(['s0']);
+    expect(result.bundle.dropped.recognitionSessions).toBe(4);
+  });
+
+  it('keeps a session whose drill-specific numbers are junk — the pool still reads', () => {
+    const result = validateBundle({
+      recognitionSessions: [{ ...goodSession, snapMs: 'fast', gate: 42 }],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.bundle.recognitionSessions).toHaveLength(1);
   });
 
   it('accepts an ungraded pair rep (correct: null) but not a missing one', () => {

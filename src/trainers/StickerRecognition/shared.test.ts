@@ -26,6 +26,7 @@ import {
   pickNextCard,
   sameCard,
   sessionCardStats,
+  sessionRecordFrom,
   summarizeSession,
 } from './shared';
 import type { CardItem, DrillConfig, SessionRep, WeakSets } from './shared';
@@ -397,6 +398,71 @@ describe('sessionCardStats', () => {
 
   it('is empty for an empty session', () => {
     expect(sessionCardStats([])).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Session records
+// ---------------------------------------------------------------------------
+
+describe('sessionRecordFrom', () => {
+  it('writes the pool out in full, not just the preset', () => {
+    const record = sessionRecordFrom('sticker-recognition', config({ preset: 'a-l' }));
+    expect(record.preset).toBe('a-l');
+    expect(record.letters).toBe('ABCDEFGHIJKL');
+  });
+
+  it('expands a custom pool to the letters it actually parsed to', () => {
+    const record = sessionRecordFrom(
+      'sticker-recognition',
+      config({ preset: 'custom', custom: 'k, r; b' }),
+    );
+    expect(record.letters).toBe('BKR');
+  });
+
+  it('records the effective answer mode, so a solved cube never claims targets', () => {
+    const record = sessionRecordFrom(
+      'sticker-recognition',
+      config({ cube: 'solved', answer: 'target' }),
+    );
+    expect(record.cube).toBe('solved');
+    expect(record.answer).toBe('position');
+  });
+
+  it('keeps the answer mode on a scrambled cube — the case reps cannot show', () => {
+    const record = sessionRecordFrom(
+      'no-derivation',
+      config({ cube: 'scrambled', answer: 'target' }),
+    );
+    expect(record.answer).toBe('target');
+  });
+
+  it('carries the whole setup, endless included', () => {
+    const record = sessionRecordFrom(
+      'reverse-recognition',
+      config({ pieceType: 'mixed', weakOnly: true, weighted: false, count: null }),
+    );
+    expect(record).toMatchObject({
+      mode: 'reverse-recognition',
+      scope: 'mixed',
+      weakOnly: true,
+      weighted: false,
+      count: null,
+    });
+  });
+
+  it('omits the drill-specific fields a drill does not have', () => {
+    const record = sessionRecordFrom('sticker-recognition', config());
+    expect('snapMs' in record).toBe(false);
+    expect('deadlineMs' in record).toBe(false);
+    expect('instantMs' in record).toBe(false);
+  });
+
+  it("keeps snap's null deadline, which is a setting rather than an absence", () => {
+    const record = sessionRecordFrom('snap', config(), { deadlineMs: null, snapMs: 400 });
+    expect('deadlineMs' in record).toBe(true);
+    expect(record.deadlineMs).toBeNull();
+    expect(record.snapMs).toBe(400);
   });
 });
 
