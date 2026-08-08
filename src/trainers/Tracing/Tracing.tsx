@@ -17,7 +17,7 @@
  * ------------------------------------------------
  * In one-at-a-time entry every A–X key means its target and nothing else. `R`
  * is a target, not "retry"; `H` is a target, not "help". Because `DrillShell`
- * binds `h`/`?` itself, its key handling is switched OFF for the duration of an
+ * binds `?` itself, its key handling is switched OFF for the duration of an
  * entry phase and Escape/`?` are re-implemented here — `?` is not a letter, so
  * it stays safe, and Escape still exits. Retry, next round and every other
  * command live only on screens where nothing is being typed.
@@ -473,7 +473,7 @@ export function Tracing() {
       stats={phase === 'config' ? undefined : statBar}
       shortcuts={shortcuts}
       // Letters must reach the drill untouched during one-at-a-time entry, so
-      // the shell's own `h`/`?`/Escape handling steps aside; `onKey` above
+      // the shell's own `?`/Escape handling steps aside; `onKey` above
       // re-implements Escape and `?`.
       keysEnabled={!isStreamEntry}
     >

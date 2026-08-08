@@ -42,8 +42,26 @@ export function FloorDrillScreen({ config, onFinished, onExit }: FloorDrillScree
   const drill = useFloorDrill({ config, onFinished });
   const { phase, letter, reps, falseStart } = drill;
 
+  // Escape on a set with reps in it ends the set and shows the summary — the
+  // floor you just measured is the whole point, and throwing it away because
+  // you stopped at 60 of 100 would be perverse. An untouched set just leaves.
+  const endSet = useCallback(() => {
+    if (drill.reps.length > 0) drill.finish();
+    else onExit();
+  }, [drill, onExit]);
+
   const onKey = useCallback(
     (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        endSet();
+        return;
+      }
+      if (event.key === '?') {
+        event.preventDefault();
+        help.setOpen(true);
+        return;
+      }
       const key = event.key.toUpperCase();
       if (key.length !== 1 || !isSpeffzLetter(key)) return;
       event.preventDefault();
@@ -55,23 +73,12 @@ export function FloorDrillScreen({ config, onFinished, onExit }: FloorDrillScree
         drill.noteFalseStart();
       }
     },
-    [drill],
+    [drill, endSet, help],
   );
 
-  // Escape on a set with reps in it ends the set and shows the summary — the
-  // floor you just measured is the whole point, and throwing it away because
-  // you stopped at 60 of 100 would be perverse. An untouched set just leaves.
-  const endSet = useCallback(() => {
-    if (drill.reps.length > 0) drill.finish();
-    else onExit();
-  }, [drill, onExit]);
-
-  useDrillKeys({
-    onKey,
-    onExit: endSet,
-    onHelp: () => help.setOpen(true),
-    enabled: !help.open,
-  });
+  // `handleReserved: false` keeps this drill's own listener off Escape and `?`,
+  // which are handled above instead. (`h` is free everywhere — see useDrillKeys.)
+  useDrillKeys({ onKey, handleReserved: false, enabled: !help.open });
 
   const hits = useMemo(() => reps.filter((r) => r.correct).map((r) => r.latencyMs), [reps]);
 

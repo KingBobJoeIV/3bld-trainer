@@ -3,7 +3,7 @@
  * Help
  * =============================================================================
  *
- * One global modal, opened with `?` or `h` from anywhere. It always lists the
+ * One global modal, opened with `?` from anywhere. It always lists the
  * app-wide shortcuts, and appends whatever the active drill has registered.
  *
  * A trainer publishes its own shortcut list with {@link useRegisterShortcuts}:
@@ -46,7 +46,7 @@ export const GLOBAL_SHORTCUTS: ShortcutHint[] = [
   { keys: 'Escape', label: 'Exit the drill, back to the menu' },
   { keys: 'R', label: 'Retry / new rep' },
   { keys: 'W', label: 'Mark the current item weak' },
-  { keys: ['?', 'H'], label: 'Show this help' },
+  { keys: '?', label: 'Show this help' },
 ];
 
 interface HelpContextValue {
@@ -190,7 +190,8 @@ export function HelpModal({
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' || event.key === '?' || event.key === 'h' || event.key === 'H') {
+      // Escape and `?` close it; `h` is a Speffz letter and is never a command.
+      if (event.key === 'Escape' || event.key === '?') {
         event.preventDefault();
         event.stopPropagation();
         close();

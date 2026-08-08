@@ -7,7 +7,7 @@
  * this app must share:
  *
  * - **Escape exits.** Always, no confirmation.
- * - **`?` (and `h`) opens help.**
+ * - **`?` opens help.** Not `h` — see the handler below.
  * - **Typing never triggers shortcuts.** While an `<input>`, `<textarea>`,
  *   `<select>` or `contenteditable` element has focus, no key reaches the
  *   drill handler. This is critical: pair drills have free-text answers and a
@@ -51,7 +51,7 @@ export interface DrillKeyOptions {
   onKey?: (event: KeyboardEvent) => void;
   /** Escape. Defaults to a no-op; `DrillShell` wires this to "back to home". */
   onExit?: () => void;
-  /** `?` or `h`. Defaults to a no-op; `DrillShell` wires this to its help modal. */
+  /** `?`. Defaults to a no-op; `DrillShell` wires this to its help modal. */
   onHelp?: () => void;
   /** Turn the listener off entirely (e.g. while a modal is open). Default true. */
   enabled?: boolean;
@@ -118,7 +118,13 @@ export function useDrillKeys(options: DrillKeyOptions): void {
           handlers.current.onExit?.();
           return;
         }
-        if (event.key === '?' || event.key === 'h' || event.key === 'H') {
+        // `?` ONLY. `h` is a Speffz letter, and in a 3BLD app every drill that
+        // takes an answer takes it as a letter — binding `h` to help means the
+        // one letter of the alphabet you can never answer with. A drill can opt
+        // out of this handler entirely (`handleReserved: false`), but that only
+        // silences its own listener: `DrillShell` binds one too, so the letter
+        // has to be free here or it is not free anywhere.
+        if (event.key === '?') {
           event.preventDefault();
           handlers.current.onHelp?.();
           return;

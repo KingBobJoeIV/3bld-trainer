@@ -7,7 +7,7 @@
  *   `#/<id>`      the trainer registered under that id
  * Anything else redirects to home.
  *
- * The global help modal lives here, so `?` / `h` works on every screen.
+ * The global help modal lives here, so `?` works on every screen.
  */
 
 import { useEffect } from 'react';

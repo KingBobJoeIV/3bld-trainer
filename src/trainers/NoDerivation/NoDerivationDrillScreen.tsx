@@ -184,8 +184,8 @@ export function NoDerivationDrillScreen({
     [drill, endSession, help, paused],
   );
 
-  // `handleReserved: false` keeps `h` (a Speffz letter) out of the help modal's
-  // hands; Escape and `?` are handled above instead.
+  // `handleReserved: false` keeps this drill's own listener off Escape and `?`,
+  // which are handled above instead. (`h` is free everywhere — see useDrillKeys.)
   useDrillKeys({ onKey, handleReserved: false, enabled: !help.open });
 
   // --- chrome --------------------------------------------------------------
