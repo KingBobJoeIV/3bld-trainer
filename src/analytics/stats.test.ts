@@ -476,6 +476,51 @@ describe('perPairStats / weakPairsFromLogs', () => {
     ];
     expect(weakPairsFromLogs(logs, dict, RELATIVE)).toContain('QQ');
   });
+
+  it('keeps reps on unencoded pairs out of the latency numbers', () => {
+    // The 4.2s was the time spent realising there was no word to recall; the
+    // 900ms is the only real retrieval of KR that has happened.
+    const stats = perPairStats([
+      pair('KR', 4200, null, { hadAssociation: false }),
+      pair('KR', 900, true),
+    ]);
+    const s = stats.get('KR')!;
+    expect(s.count).toBe(2);
+    expect(s.timedCount).toBe(1);
+    expect(s.recentTimedCount).toBe(1);
+    expect(s.meanMs).toBe(900);
+    expect(s.recentMeanMs).toBe(900);
+    expect(s.p90Ms).toBe(900);
+  });
+
+  it('reports no time at all for a pair only ever met unencoded', () => {
+    const s = perPairStats([pair('QQ', 0, null, { pair: 'QQ', hadAssociation: false })]).get('QQ')!;
+    expect(s.count).toBe(1);
+    expect(s.timedCount).toBe(0);
+    expect(s.meanMs).toBe(0);
+  });
+
+  it('does not call a pair slow on the strength of an untimed rep', () => {
+    // KR is encoded and quick. Its one pre-encoding rep must not resurrect it.
+    const logs = [pair('KR', 300, true), pair('KR', 5000, null, { hadAssociation: false })];
+    expect(weakPairsFromLogs(logs, dict, CRITERIA)).not.toContain('KR');
+  });
+
+  it('does not let untimed pairs drag the relative cutoff onto healthy ones', () => {
+    const pairs = ['AB', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH', 'AI'];
+    const words = Object.fromEntries(
+      pairs.map((p) => [p, { pair: p, word: 'word', createdAt: '', updatedAt: '' }]),
+    );
+    // Eight encoded pairs at 1.2s–2.6s: relative mode should indict the worst
+    // two, as it does above. A pile of zero-latency encounters with pairs that
+    // have no word must not pull the cutoff down over the rest.
+    const logs = [
+      ...pairs.map((p, i) => pair(p, 1200 + i * 200, true)),
+      ...['QQ', 'QR', 'QS', 'QT'].map((p) => pair(p, 0, null, { pair: p, hadAssociation: false })),
+    ];
+    const weak = weakPairsFromLogs(logs, words, RELATIVE);
+    expect(weak.filter((p) => pairs.includes(p))).toEqual(['AI', 'AH']);
+  });
 });
 
 // ---------------------------------------------------------------------------

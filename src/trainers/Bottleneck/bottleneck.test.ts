@@ -348,8 +348,10 @@ describe('pair retrieval card', () => {
 
   it('reports the share of drilled pairs with no association', () => {
     const logs = [
-      ...Array.from({ length: 3 }, () => pair('KR', 800, true, true)),
-      ...Array.from({ length: 3 }, () => pair('DG', 2400, true, false)),
+      // Five timed reps: the unencoded ones are not timed, so they cannot
+      // carry the card past its minimum sample on their own.
+      ...Array.from({ length: 5 }, () => pair('KR', 800, true, true)),
+      ...Array.from({ length: 5 }, () => pair('DG', 2400, true, false)),
     ];
     const report = analyzeBottlenecks({
       ...base,

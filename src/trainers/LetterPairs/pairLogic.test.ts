@@ -496,19 +496,32 @@ describe('summarize', () => {
       meanMs: 0,
       accuracy: null,
       unsaved: 0,
+      timed: 0,
       onTarget: true,
     });
   });
 
-  it('ignores ungraded reps in accuracy but not in latency', () => {
+  it('ignores ungraded reps in accuracy, and unencoded ones in latency', () => {
     const summary = summarize(
       [rep('KR', 400, true), rep('BT', 800, false), rep('SN', 1200, null, false)],
       1000,
     );
     expect(summary.reps).toBe(3);
-    expect(summary.meanMs).toBe(800);
+    // SN had no association, so its 1200 is not a retrieval time at all.
+    expect(summary.meanMs).toBe(600);
+    expect(summary.timed).toBe(2);
     expect(summary.accuracy).toBe(0.5);
     expect(summary.unsaved).toBe(1);
+    expect(summary.onTarget).toBe(true);
+  });
+
+  it('reports no mean at all for a session that only met unencoded pairs', () => {
+    const summary = summarize([rep('KR', 0, null, false), rep('BT', 0, null, false)], 1000);
+    expect(summary.reps).toBe(2);
+    expect(summary.timed).toBe(0);
+    expect(summary.meanMs).toBe(0);
+    expect(summary.unsaved).toBe(2);
+    // Nothing was measured, so nothing missed the target.
     expect(summary.onTarget).toBe(true);
   });
 
@@ -540,6 +553,13 @@ describe('sessionRows', () => {
     const rows = sessionRows([rep('KR', 700, null, false)]);
     expect(rows[0].accuracy).toBeNull();
     expect(rows[0].hadAssociation).toBe(false);
+  });
+
+  it('averages only the timed reps of a pair', () => {
+    // The unencoded encounter carries no time; averaging it in would halve
+    // the pair's apparent latency the moment a word is written for it.
+    const rows = sessionRows([rep('KR', 0, null, false), rep('KR', 900, true)]);
+    expect(rows[0]).toMatchObject({ pair: 'KR', count: 2, meanMs: 900 });
   });
 
   it('handles an empty session', () => {

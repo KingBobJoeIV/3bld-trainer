@@ -40,7 +40,7 @@ const MODES: { id: PairMode; title: string; description: string }[] = [
     id: 'pair-to-word',
     title: 'Pair → word',
     description:
-      'Flashcards in random order over all 552 pairs; recall the word, reveal, grade yourself. A pair with no encoding opens the add form so you write it there and then.',
+      'Flashcards in random order over all 552 pairs; recall the word, reveal, grade yourself. A pair with no encoding is never clocked — it opens the add form so you write it there and then.',
   },
   {
     id: 'word-to-pair',
@@ -50,7 +50,8 @@ const MODES: { id: PairMode; title: string; description: string }[] = [
   {
     id: 'rapid',
     title: 'Rapid pairs',
-    description: 'Pure speed. Space the instant it lands. Unsaved pairs get an add form.',
+    description:
+      'Pure speed. Space the instant it lands, S when you have gone blank. Unencoded pairs open the add form instead of a clock.',
   },
   {
     id: 'sequence',

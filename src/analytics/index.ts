@@ -23,6 +23,7 @@ export {
   formatDuration,
   formatMs,
   formatPercent,
+  isTimedPairRep,
   isWeakSample,
   localDayKey,
   mean,

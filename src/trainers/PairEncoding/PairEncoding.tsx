@@ -108,6 +108,18 @@ export function PairEncoding() {
   const [selected, setSelected] = useState<number | null>(null);
   const [addingIndex, setAddingIndex] = useState<number | null>(null);
   const history = useRef<RoundRecord[]>([]);
+  const dictionaryRef = useRef(dictionary);
+  dictionaryRef.current = dictionary;
+  /**
+   * Which tokens of the current round had a word when it was dealt.
+   *
+   * The reveal step lets the user write words for the gaps, so by grading time
+   * the dictionary answers for pairs that had nothing to recall while the clock
+   * was running. Logging those as timed reps hands a freshly written pair the
+   * block time it took to *not* know it — see the same note in
+   * `SequenceEncoding`.
+   */
+  const encodedAtDeal = useRef<ReadonlySet<string>>(new Set());
 
   const weakQueueSet = useMemo(
     () => new Set(weakEntries.map((e) => e.pair)),
@@ -119,6 +131,9 @@ export function PairEncoding() {
       cornerBuffer: settings.cornerBuffer,
       edgeBuffer: settings.edgeBuffer,
     });
+    encodedAtDeal.current = new Set(
+      next.tokens.filter((token) => wordFor(dictionaryRef.current, token) !== ''),
+    );
     setRound(next);
     setRevealed(false);
     setTotalMs(0);
@@ -166,7 +181,7 @@ export function PairEncoding() {
           pair: token,
           latencyMs,
           correct: failed.has(index) ? false : allRecalled,
-          hadAssociation: wordFor(dictionary, token) !== '',
+          hadAssociation: encodedAtDeal.current.has(token),
         }));
 
       if (reps.length > 0) {
@@ -195,7 +210,7 @@ export function PairEncoding() {
         deal();
       }
     },
-    [revealed, round, totalMs, failed, dictionary, session, roundIndex, rounds, deal],
+    [revealed, round, totalMs, failed, session, roundIndex, rounds, deal],
   );
 
   const flagWeakAt = useCallback(

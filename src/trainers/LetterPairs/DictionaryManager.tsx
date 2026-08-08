@@ -317,7 +317,12 @@ export function DictionaryManager({ onExit }: { onExit: () => void }) {
                   <td className="dim">{row.note}</td>
                   <td className="num mono">{row.stats?.count ?? '–'}</td>
                   <td className="num mono">
-                    {row.stats ? formatMs(row.stats.recentMeanMs) : '–'}
+                    {/* A pair only ever met while unencoded has reps but no
+                        time — showing its 0 as a latency would read as
+                        instant. */}
+                    {row.stats && row.stats.recentTimedCount > 0
+                      ? formatMs(row.stats.recentMeanMs)
+                      : '–'}
                   </td>
                   <td className="num mono">
                     {row.stats ? formatPercent(row.stats.recentAccuracy) : '–'}

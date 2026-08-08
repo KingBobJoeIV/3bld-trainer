@@ -33,6 +33,7 @@ import type {
 import {
   formatMs,
   formatPercent,
+  isTimedPairRep,
   localDayKey,
   mean,
   median,
@@ -573,8 +574,12 @@ function pairCard(
   const targetText = `≤ ${formatMs(target)}`;
   const filtered = logs.filter((l) => RETRIEVAL_DIRECTIONS.includes(l.direction));
   const windowed = applyWindow(filtered, window, now);
+  // Retrieval speed can only be measured on pairs that had something to
+  // retrieve. Reps on unencoded pairs are counted below (they are the reason
+  // for the "write words" recommendation) but never timed.
+  const timed = windowed.filter(isTimedPairRep);
 
-  if (windowed.length < MIN_SAMPLES) {
+  if (timed.length < MIN_SAMPLES) {
     return {
       id: 'pair-retrieval',
       label: 'Pair retrieval',
@@ -583,10 +588,17 @@ function pairCard(
       unit: 'ms',
       valueText: '–',
       targetText,
-      sampleSize: windowed.length,
+      sampleSize: timed.length,
       severity: Number.NaN,
       headline: '',
-      evidence: [`${windowed.length} of ${MIN_SAMPLES} pair reps needed in this window.`],
+      evidence: [
+        `${timed.length} of ${MIN_SAMPLES} timed pair reps needed in this window.`,
+        ...(windowed.length > timed.length
+          ? [
+              `${windowed.length - timed.length} rep${windowed.length - timed.length === 1 ? '' : 's'} were on pairs with no word yet, which are not timed.`,
+            ]
+          : []),
+      ],
       recommendation: 'Not enough data — run 15 pair-to-word reps.',
       link: link('Drill pairs', '/letter-pairs', { count: 15, mode: 'pair-to-word' }),
       trend: [],
@@ -594,7 +606,7 @@ function pairCard(
     };
   }
 
-  const latencies = windowed.map((l) => l.latencyMs);
+  const latencies = timed.map((l) => l.latencyMs);
   const med = median(latencies);
   const severity = med / target;
 
@@ -614,12 +626,17 @@ function pairCard(
     .filter((r) => r.missing || r.s.recentMeanMs > target || r.s.recentAccuracy < 1)
     .slice(0, WORST_LIMIT);
 
+  /** Mean over the ranked pairs that have a time at all — see {@link isTimedPairRep}. */
+  const worstMeanMs = mean(
+    worstRanked.filter((r) => r.s.recentTimedCount > 0).map((r) => r.s.recentMeanMs),
+  );
+
   const evidence: string[] = [
-    `Median ${formatMs(med)} over ${windowed.length} reps (target ${formatMs(target)}).`,
+    `Median ${formatMs(med)} over ${timed.length} timed rep${timed.length === 1 ? '' : 's'} (target ${formatMs(target)}).`,
   ];
-  if (worstRanked.length > 0) {
+  if (worstRanked.length > 0 && worstMeanMs > 0) {
     evidence.push(
-      `Weakest pairs ${joinLetters(worstRanked.map((r) => r.pair))} average ${formatMs(mean(worstRanked.map((r) => r.s.recentMeanMs)))}.`,
+      `Weakest pairs ${joinLetters(worstRanked.map((r) => r.pair))} average ${formatMs(worstMeanMs)}.`,
     );
   }
   if (missing.length > 0) {
@@ -629,8 +646,8 @@ function pairCard(
   }
 
   const headline =
-    worstRanked.length > 0
-      ? `Pair retrieval: pairs ${joinLetters(worstRanked.map((r) => r.pair))} average ${formatMs(mean(worstRanked.map((r) => r.s.recentMeanMs)))}`
+    worstRanked.length > 0 && worstMeanMs > 0
+      ? `Pair retrieval: pairs ${joinLetters(worstRanked.map((r) => r.pair))} average ${formatMs(worstMeanMs)}`
       : `Pair retrieval: median ${formatMs(med)} vs ${formatMs(target)} target`;
 
   return {
@@ -641,7 +658,7 @@ function pairCard(
     unit: 'ms',
     valueText: formatMs(med),
     targetText,
-    sampleSize: windowed.length,
+    sampleSize: timed.length,
     severity,
     headline,
     evidence,

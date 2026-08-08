@@ -23,6 +23,7 @@ import type { MemoLog, PairLog, RecognitionLog, TraceLog } from '../../storage';
 import {
   formatMs,
   formatPercent,
+  isTimedPairRep,
   localDayKey,
   mean,
   median,
@@ -336,7 +337,9 @@ export function buildMetrics(input: DashboardInput): MetricRow[] {
         id: 'pair-retrieval',
         label: 'Pair retrieval',
         logs: pairLogs,
-        valueFn: (l) => l.latencyMs,
+        // Reps on a pair with no word were never clocked — see
+        // `isTimedPairRep`. Their zeros would read as instant retrievals.
+        valueFn: (l) => (isTimedPairRep(l) ? l.latencyMs : null),
         unit: 'ms',
         goodDirection: 'down',
         emptyHint: 'No pair reps yet',

@@ -15,9 +15,21 @@
  * makes the drill a closed loop — you can only ever revise what you have
  * already authored, and the 552-pair dictionary never gets built. So an
  * unencoded pair is a normal card here, and meeting one is the *event that
- * creates the encoding*: the reveal has nothing to show, the rep is logged as a
- * miss (there was nothing to recall) and the add form comes up with the pair
- * prefilled. Type the word, Enter, next card.
+ * creates the encoding*.
+ *
+ * AN UNENCODED CARD IS NEVER CLOCKED
+ * ----------------------------------
+ * There is nothing to retrieve, so there is nothing to time: the card names
+ * itself as unencoded the moment it is dealt, the timer stays at zero, and the
+ * add form is already open with the pair prefilled. Type the word, Enter, next
+ * card. Escape skips it.
+ *
+ * What gets logged is an *encounter* — zero latency, ungraded,
+ * `hadAssociation: false` — which is what puts the pair on the dictionary's
+ * to-do list without inventing a retrieval time for it. Clocking these was
+ * actively harmful: the seconds spent realising you had no word became that
+ * pair's recorded latency, and the moment you wrote one it was already flagged
+ * weak for being slow.
  *
  * `T` narrows the deck back to saved pairs when you want pure revision.
  */
@@ -96,6 +108,10 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
   );
   const poolRef = useRef(pool);
   poolRef.current = pool;
+  // Read through a ref in `show`, so dealing a card does not depend on the
+  // dictionary's identity — every save would otherwise re-run the deal effect.
+  const dictionaryRef = useRef(dictionary);
+  dictionaryRef.current = dictionary;
 
   const [pair, setPair] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(false);
@@ -104,8 +120,9 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
   /**
    * Why the add form is open.
    *
-   * - `'define'` — the card had no word. The rep is already logged (as a miss);
-   *   saving or skipping deals the next card.
+   * - `'define'` — the card has no word, so it was never a recall card at all.
+   *   It opens straight into the form, untimed; saving or skipping files the
+   *   encounter and deals the next card.
    * - `'edit'`   — the user pressed `E` on a card that did have one. Closing
    *   returns to grading; nothing is logged by the form itself.
    */
@@ -115,10 +132,13 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
   const show = useCallback(
     (drawn: string | null) => {
       setPair(drawn);
-      setRevealed(false);
-      setFormMode(null);
       setLatencyMs(0);
-      if (drawn) timer.start();
+      // An unencoded card skips the recall phase entirely — see the file note.
+      const unencoded = drawn !== null && wordFor(dictionaryRef.current, drawn) === '';
+      setRevealed(unencoded);
+      setFormMode(unencoded ? 'define' : null);
+      if (!drawn || unencoded) timer.reset();
+      else timer.start();
     },
     [timer],
   );
@@ -129,7 +149,27 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
     show(drawPair(poolRef.current, Math.random, null));
   }, [pair, session.finished, show]);
 
-  /** File one rep. `ms` is passed in because `latencyMs` is set in the same tick. */
+  /**
+   * File the encounter with a card that had no word: untimed, ungraded, and
+   * flagged `hadAssociation: false` even if the user has just written one in
+   * the form — the rep happened before the word existed, so no latency
+   * aggregate may claim it. See the file note.
+   */
+  const recordEncounter = useCallback(
+    (target: string) => {
+      appendPairLog({
+        pair: target,
+        direction: 'pair-to-word',
+        latencyMs: 0,
+        correct: null,
+        hadAssociation: false,
+      });
+      session.add({ pair: target, latencyMs: 0, correct: null, hadAssociation: false });
+    },
+    [session],
+  );
+
+  /** File one graded rep. `ms` is passed in because `latencyMs` is set in the same tick. */
   const record = useCallback(
     (target: string, correct: boolean, ms: number) => {
       const hadAssociation = wordFor(dictionary, target) !== '';
@@ -161,15 +201,7 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
     const ms = timer.stop();
     setLatencyMs(ms);
     setRevealed(true);
-
-    // Nothing to grade on a pair with no encoding — there was nothing to
-    // recall. File it as a miss (which is what puts it on the dictionary's
-    // to-do list) and go straight to writing one.
-    if (wordFor(dictionary, pair) === '') {
-      record(pair, false, ms);
-      setFormMode('define');
-    }
-  }, [dictionary, pair, record, revealed, timer]);
+  }, [pair, revealed, timer]);
 
   const grade = useCallback(
     (correct: boolean) => {
@@ -180,11 +212,15 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
     [formMode, latencyMs, next, pair, record, revealed],
   );
 
-  /** The add form closed. A `'define'` card is already filed, so it moves on. */
+  /** The add form closed. A `'define'` card files its encounter and moves on. */
   const closeForm = useCallback(() => {
-    if (formMode === 'define') next();
-    else setFormMode(null);
-  }, [formMode, next]);
+    if (formMode !== 'define') {
+      setFormMode(null);
+      return;
+    }
+    if (pair) recordEncounter(pair);
+    next();
+  }, [formMode, next, pair, recordEncounter]);
 
   const flagWeak = useCallback(() => {
     if (pair) addWeakPair(pair, 'manual');
@@ -318,7 +354,9 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
                   : 'recall the word'
             }
             sub={
-              revealed ? (
+              formMode === 'define' ? (
+                <span className="dim">not clocked — there is nothing to retrieve yet</span>
+              ) : revealed ? (
                 <span className="pairdrill__word">{word || '— nothing saved for this pair'}</span>
               ) : (
                 <span className="dim">

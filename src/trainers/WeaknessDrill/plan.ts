@@ -285,7 +285,10 @@ function pairCandidate(
 
   const recentCount = picked.reduce((a, s) => a + s.recentCount, 0);
   const recentMisses = picked.reduce((a, s) => a + s.recentMisses, 0);
-  const avgMs = picked.length > 0 ? mean(picked.map((s) => s.recentMeanMs)) : 0;
+  // Only pairs with a time can contribute one: an unencoded pair's zero would
+  // pull the average down and make this item look less urgent than it is.
+  const clocked = picked.filter((s) => s.recentTimedCount > 0);
+  const avgMs = clocked.length > 0 ? mean(clocked.map((s) => s.recentMeanMs)) : 0;
   const accuracy = picked.length > 0 ? mean(picked.map((s) => s.accuracy)) : 1;
   const missing = all.filter((p) => {
     const entry = dictionary[p];
@@ -300,7 +303,7 @@ function pairCandidate(
 
   const reasonBits: string[] = [shown.join(', ')];
   if (picked.length > 0) {
-    reasonBits.push(`avg ${formatMs(avgMs)}`);
+    if (clocked.length > 0) reasonBits.push(`avg ${formatMs(avgMs)}`);
     reasonBits.push(`${formatPercent(accuracy)} accurate`);
   }
   if (missing.length > 0) reasonBits.push(`${missing.length} with no word`);

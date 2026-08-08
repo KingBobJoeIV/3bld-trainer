@@ -100,9 +100,24 @@ export function SequenceEncoding({ onExit, weakOnly, count }: ModeProps) {
   );
   const poolRef = useRef(pool);
   poolRef.current = pool;
+  const dictionaryRef = useRef(dictionary);
+  dictionaryRef.current = dictionary;
+  /**
+   * Which pairs of the current sequence had a word when it was dealt.
+   *
+   * Snapshotted here rather than read at grading time because the reveal step
+   * lets the user write words for the gaps: by then the dictionary says yes for
+   * a pair that had nothing to recall while the clock was running. Logging that
+   * as a timed rep is what makes a freshly written pair look slow the moment it
+   * is born — the block time it inherits is the time spent *not* knowing it.
+   */
+  const encodedAtDeal = useRef<ReadonlySet<string>>(new Set());
 
   const deal = useCallback(() => {
     const drawn = drawPairSequence(poolRef.current, length);
+    encodedAtDeal.current = new Set(
+      drawn.filter((pair) => wordFor(dictionaryRef.current, pair) !== ''),
+    );
     setSequence(drawn);
     setRevealed(false);
     setTotalMs(0);
@@ -139,13 +154,13 @@ export function SequenceEncoding({ onExit, weakOnly, count }: ModeProps) {
         pair,
         latencyMs,
         correct: failed.has(index) ? false : allRecalled,
-        hadAssociation: wordFor(dictionary, pair) !== '',
+        hadAssociation: encodedAtDeal.current.has(pair),
       }));
       appendPairLogs(reps.map((rep) => ({ ...rep, direction: 'sequence' as const })));
       for (const rep of reps) session.add(rep);
       deal();
     },
-    [revealed, sequence, totalMs, failed, dictionary, session, deal],
+    [revealed, sequence, totalMs, failed, session, deal],
   );
 
   const toggleFailed = useCallback((index: number) => {

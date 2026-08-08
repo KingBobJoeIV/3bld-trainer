@@ -466,11 +466,17 @@ export function dictionaryRows(options: DictionaryRowOptions): DictionaryRow[] {
 // Session bookkeeping
 // ---------------------------------------------------------------------------
 
-/** One rep the user has done in the current session. */
+/**
+ * One rep the user has done in the current session.
+ *
+ * A rep on a pair with no association is an *encounter*, not a timed rep: the
+ * drills do not clock those (there is nothing to retrieve), so they arrive here
+ * with `latencyMs: 0` and are kept out of every latency average.
+ */
 export interface SessionRep {
   pair: string;
   latencyMs: number;
-  /** `null` for self-acknowledged reps (Rapid mode). */
+  /** `null` for self-acknowledged reps (Rapid mode) and for encounters. */
   correct: boolean | null;
   hadAssociation: boolean;
 }
@@ -478,11 +484,14 @@ export interface SessionRep {
 /** Rolled-up numbers for the stat bar. */
 export interface SessionSummary {
   reps: number;
+  /** Mean over the timed reps only; 0 when there were none. */
   meanMs: number;
   /** Accuracy over graded reps; `null` when nothing was graded. */
   accuracy: number | null;
   /** How many reps hit a pair with no association. */
   unsaved: number;
+  /** Reps `meanMs` is based on — those on a pair that had a word. */
+  timed: number;
   /** True when the mean latency is at or under the target. */
   onTarget: boolean;
 }
@@ -490,27 +499,33 @@ export interface SessionSummary {
 /** Aggregate the session so far. Empty sessions report zeros, never NaN. */
 export function summarize(reps: readonly SessionRep[], targetMs: number): SessionSummary {
   if (reps.length === 0) {
-    return { reps: 0, meanMs: 0, accuracy: null, unsaved: 0, onTarget: true };
+    return { reps: 0, meanMs: 0, accuracy: null, unsaved: 0, timed: 0, onTarget: true };
   }
   let total = 0;
+  let timed = 0;
   let graded = 0;
   let right = 0;
   let unsaved = 0;
   for (const rep of reps) {
-    total += rep.latencyMs;
+    if (rep.hadAssociation) {
+      total += rep.latencyMs;
+      timed += 1;
+    } else {
+      unsaved += 1;
+    }
     if (rep.correct !== null) {
       graded += 1;
       if (rep.correct) right += 1;
     }
-    if (!rep.hadAssociation) unsaved += 1;
   }
-  const meanMs = total / reps.length;
+  const meanMs = timed === 0 ? 0 : total / timed;
   return {
     reps: reps.length,
     meanMs,
     accuracy: graded === 0 ? null : right / graded,
     unsaved,
-    onTarget: meanMs <= targetMs,
+    timed,
+    onTarget: timed === 0 || meanMs <= targetMs,
   };
 }
 
@@ -518,6 +533,7 @@ export function summarize(reps: readonly SessionRep[], targetMs: number): Sessio
 export interface SessionRow {
   pair: string;
   count: number;
+  /** Mean over this pair's timed reps; 0 when it was only ever encountered. */
   meanMs: number;
   /** `null` when every rep for this pair was ungraded. */
   accuracy: number | null;
@@ -543,10 +559,12 @@ export function sessionRows(
   const rows: SessionRow[] = [];
   for (const [pair, list] of grouped) {
     const graded = list.filter((r) => r.correct !== null);
+    const timed = list.filter((r) => r.hadAssociation);
     rows.push({
       pair,
       count: list.length,
-      meanMs: list.reduce((sum, r) => sum + r.latencyMs, 0) / list.length,
+      meanMs:
+        timed.length === 0 ? 0 : timed.reduce((sum, r) => sum + r.latencyMs, 0) / timed.length,
       accuracy:
         graded.length === 0
           ? null

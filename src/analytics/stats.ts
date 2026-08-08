@@ -15,6 +15,8 @@
  *   you are today*, not weak against a target you have yet to reach.
  * - Ungraded reps (`correct === null`, used by self-acknowledged pair drills)
  *   count towards latency but not towards accuracy.
+ * - Pair reps with `hadAssociation === false` count towards nothing but the
+ *   encounter record — see {@link isTimedPairRep}.
  */
 
 import type { PieceType, RNG, SpeffzLetter } from '../cube';
@@ -74,6 +76,21 @@ export function accuracyOf(reps: readonly { correct: boolean | null }[]): number
   const graded = reps.filter((r) => r.correct !== null);
   if (graded.length === 0) return 1;
   return graded.filter((r) => r.correct === true).length / graded.length;
+}
+
+/**
+ * Whether a pair rep's latency means anything.
+ *
+ * A pair with no word in the dictionary has nothing to retrieve, so the drills
+ * do not clock it — they file the encounter with a zero latency so the pair
+ * still shows up on the dictionary's to-do list. Counting those zeros (or, in
+ * logs written before the drills stopped timing them, the seconds spent
+ * realising there was nothing to recall) would make a pair look artificially
+ * fast or artificially weak the moment a word is finally written for it. Every
+ * latency aggregate over pair logs filters through this.
+ */
+export function isTimedPairRep(rep: { hadAssociation: boolean }): boolean {
+  return rep.hadAssociation;
 }
 
 /** The last `n` items of an array (or all of them when `n` exceeds the length). */
@@ -344,22 +361,34 @@ export function weakLettersFromLogs(
 // Per-pair statistics
 // ---------------------------------------------------------------------------
 
-/** Aggregate performance for a single letter pair. */
+/**
+ * Aggregate performance for a single letter pair.
+ *
+ * Every `*Ms` field is computed over the *timed* reps only (see
+ * {@link isTimedPairRep}); `count`/`recentCount` still count every rep, so a
+ * pair met but never encoded is visible without its zero latencies dragging the
+ * numbers. Check `timedCount` before trusting a latency: `0` there means the
+ * latency fields are `0` for want of evidence, not because the pair is fast.
+ */
 export interface PairStats {
   count: number;
   accuracy: number;
   meanMs: number;
   medianMs: number;
-  /** 90th-percentile latency over all attempts, in ms. */
+  /** 90th-percentile latency over all timed attempts, in ms. */
   p90Ms: number;
   recentMeanMs: number;
-  /** Median latency over the last `recentWindow` attempts, in ms. */
+  /** Median latency over the timed part of the last `recentWindow` attempts. */
   recentMedianMs: number;
-  /** 90th-percentile latency over the last `recentWindow` attempts, in ms. */
+  /** 90th-percentile latency over the timed part of the recent window, in ms. */
   recentP90Ms: number;
   recentMisses: number;
   recentCount: number;
   recentAccuracy: number;
+  /** Attempts the latency fields are based on — reps on an encoded pair. */
+  timedCount: number;
+  /** Timed attempts inside the recent window; 0 means `recent*Ms` say nothing. */
+  recentTimedCount: number;
   /** True when the most recent rep reported an association in the dictionary. */
   hadAssociation: boolean;
 }
@@ -389,9 +418,9 @@ export function perPairStats(
 
   const out = new Map<string, PairStats>();
   for (const [pair, reps] of grouped) {
-    const latencies = reps.map((r) => r.latencyMs);
+    const latencies = reps.filter(isTimedPairRep).map((r) => r.latencyMs);
     const recent = tail(reps, recentWindow);
-    const recentLatencies = recent.map((r) => r.latencyMs);
+    const recentLatencies = recent.filter(isTimedPairRep).map((r) => r.latencyMs);
     out.set(pair, {
       count: reps.length,
       accuracy: accuracyOf(reps),
@@ -404,6 +433,8 @@ export function perPairStats(
       recentMisses: recent.filter((r) => r.correct === false).length,
       recentCount: recent.length,
       recentAccuracy: accuracyOf(recent),
+      timedCount: latencies.length,
+      recentTimedCount: recentLatencies.length,
       hadAssociation: reps[reps.length - 1]?.hadAssociation ?? false,
     });
   }
@@ -417,6 +448,11 @@ export function perPairStats(
  * cutoffs from {@link weakCutoffs} (which in relative mode are derived from
  * your other pairs), or when it has no word in the dictionary at all — an
  * unassigned pair is the weakest kind of weak, whatever the numbers say.
+ *
+ * A pair with no *timed* rep in its recent window (see {@link isTimedPairRep})
+ * is judged on accuracy alone, and is kept out of the relative cutoff
+ * population entirely: it has no latency to be slow with, and letting its zero
+ * in would drag the cutoff down onto pairs that are doing fine.
  *
  * Returned worst-first. Only pairs that appear in `pairLogs` are considered —
  * pass the dictionary so missing associations can be spotted.
@@ -435,14 +471,18 @@ export function weakPairsFromLogs(
   }
 
   const cutoffs = weakCutoffs(
-    eligible.map((e) => e.s),
+    eligible.filter((e) => e.s.recentTimedCount > 0).map((e) => e.s),
     criteria,
   );
   const scored: { pair: string; s: PairStats; missing: boolean }[] = [];
   for (const { pair, s } of eligible) {
     const entry = dictionary[pair];
     const missing = !entry || entry.word.trim().length === 0;
-    if (missing || isWeakSample(s, cutoffs)) scored.push({ pair, s, missing });
+    const slowOrWrong =
+      s.recentTimedCount > 0
+        ? isWeakSample(s, cutoffs)
+        : s.recentAccuracy < cutoffs.minAccuracy;
+    if (missing || slowOrWrong) scored.push({ pair, s, missing });
   }
   scored.sort((a, b) => {
     if (a.missing !== b.missing) return a.missing ? -1 : 1;

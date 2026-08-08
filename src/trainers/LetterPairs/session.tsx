@@ -88,6 +88,9 @@ export function useStopTimerWhenFinished(timer: DrillTimer, finished: boolean): 
 /**
  * The stat-bar row every mode shows: reps, mean latency against the target,
  * and accuracy when the mode grades anything.
+ *
+ * The mean covers `summary.timed` reps, not all of them: a pair with no word
+ * was never clocked, so it has no time to average in.
  */
 export function sessionStatItems(
   summary: SessionSummary,
@@ -98,9 +101,12 @@ export function sessionStatItems(
     { label: 'reps', value: summary.reps },
     {
       label: 'mean',
-      value: summary.reps === 0 ? '–' : formatMs(summary.meanMs),
-      tone: summary.reps === 0 ? 'muted' : summary.onTarget ? 'good' : 'bad',
-      title: `target ${formatMs(targetMs)}`,
+      value: summary.timed === 0 ? '–' : formatMs(summary.meanMs),
+      tone: summary.timed === 0 ? 'muted' : summary.onTarget ? 'good' : 'bad',
+      title:
+        summary.timed === summary.reps
+          ? `target ${formatMs(targetMs)}`
+          : `target ${formatMs(targetMs)} · over ${summary.timed} timed rep${summary.timed === 1 ? '' : 's'}`,
     },
     { label: 'target', value: formatMs(targetMs), tone: 'muted' },
   ];
