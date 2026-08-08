@@ -2,9 +2,8 @@
  * Mode C — Rapid pairs.
  *
  * Pure retrieval speed. A pair appears; the instant the association surfaces,
- * the user hits Space and the next pair is already there. What is being claimed
- * is only "I had it", so a Space rep is logged ungraded (`correct: null`) and
- * the number that matters is how long it took.
+ * the user hits Space and the next pair is already there. The number that
+ * matters most is how long it took.
  *
  * `S` is the other half of that claim: **I do not have it.** Without it the
  * only way past a pair you have gone blank on is to press Space and lie, which
@@ -12,6 +11,13 @@
  * files the rep as a miss, drops the pair into the weak queue and shows you the
  * word — the answer is worth more at the moment you have just failed to find it
  * than at any other time.
+ *
+ * Both halves are graded, and they must be: Space is `correct: true`, `S` is
+ * `correct: false`, and together they are a recall rate — how often the word
+ * was there. Grading only the skip made every accuracy this drill produced a
+ * count of misses over misses, so the stat bar read 0% for a session that went
+ * well and the dictionary held a pair at 0% forever for one blank in fifty.
+ * The claim is self-reported either way; what it may not be is one-sided.
  *
  * With "all pairs" on, the pool opens to all 552 memo pairs, so pairs the
  * dictionary has never seen turn up. That is the point: meeting one is what
@@ -164,7 +170,7 @@ export function RapidPairs({ onExit, weakOnly, count }: ModeProps) {
     next();
   }, [formMode, next, pair, recordEncounter]);
 
-  /** "I had it." Logs an ungraded rep with the time it took, then moves on. */
+  /** "I had it." Files the rep as a hit with the time it took, then moves on. */
   const acknowledge = useCallback(() => {
     if (!pair || formMode !== null || missed) return;
     const latencyMs = timer.stop();
@@ -172,16 +178,16 @@ export function RapidPairs({ onExit, weakOnly, count }: ModeProps) {
       pair,
       direction: 'rapid',
       latencyMs,
-      correct: null,
+      correct: true,
       hadAssociation: true,
     });
-    session.add({ pair, latencyMs, correct: null, hadAssociation: true });
+    session.add({ pair, latencyMs, correct: true, hadAssociation: true });
     next();
   }, [pair, formMode, missed, timer, session, next]);
 
   /**
-   * "I don't have it." Files the rep as a miss — the one graded thing this
-   * drill records — queues the pair and reveals the word. The next Space deals.
+   * "I don't have it." Files the rep as a miss, queues the pair and reveals the
+   * word. The next Space deals.
    */
   const skip = useCallback(() => {
     if (!pair || formMode !== null || missed) return;

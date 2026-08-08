@@ -5,10 +5,11 @@
  * Import: a JSON bundle, validated then merged by id — additive, never
  * destructive. See `importBundle.ts` for exactly what is and is not merged.
  *
- * One thing here does delete: the pair-log repair, which is the only way to get
- * reps that predate their pair's association out of the store. It shows exactly
- * what it will remove first, and it is the reason the backup button is directly
- * above it. See `repair.ts`.
+ * Two things here rewrite the log store, and they are the only two that do: the
+ * pair-log repair, which removes reps that predate their pair's association,
+ * and the Rapid regrade, which stamps old self-acknowledged hits as the hits
+ * they were. Both show exactly what they will touch first, and both are the
+ * reason the backup button sits directly above them. See `repair.ts`.
  */
 
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -19,6 +20,7 @@ import {
   STORE_LABELS,
   removePairLogs,
   storeSize,
+  updatePairLogs,
   useFloorLogs,
   useMemoLogs,
   usePairDictionary,
@@ -29,7 +31,7 @@ import {
   useTraceLogs,
   useWeakPairHistory,
 } from '../../storage';
-import { findPredatedPairLogs } from './repair';
+import { findPredatedPairLogs, findUngradedRapidHits, isUngradedRapidHit } from './repair';
 import { floorCsv, memosCsv, pairsCsv, recognitionCsv, sessionsCsv, tracesCsv } from './csv';
 import {
   bundleFrom,
@@ -64,18 +66,27 @@ export default function DataExport() {
   const [busy, setBusy] = useState(false);
   /** How many reps the last repair removed; `null` until one is run. */
   const [repaired, setRepaired] = useState<number | null>(null);
+  /** How many reps the last regrade stamped; `null` until one is run. */
+  const [regraded, setRegraded] = useState<number | null>(null);
 
   // Recomputed from the live logs, so it empties out the moment a repair runs.
   const repair = useMemo(
     () => findPredatedPairLogs(pairLogs, dictionary),
     [pairLogs, dictionary],
   );
+  const regrade = useMemo(() => findUngradedRapidHits(pairLogs), [pairLogs]);
 
   const runRepair = useCallback(() => {
     const ids = new Set(repair.stale.map((l) => l.id));
     if (ids.size === 0) return;
     setRepaired(removePairLogs((log) => ids.has(log.id)));
   }, [repair.stale]);
+
+  // Re-tests each record rather than matching the ids found at render time, so
+  // a rep logged in another tab since then is regraded too, never half-missed.
+  const runRegrade = useCallback(() => {
+    setRegraded(updatePairLogs((log) => (isUngradedRapidHit(log) ? { ...log, correct: true } : log)));
+  }, []);
 
   // Built from the live hooks, so both the size hint and the download reflect
   // whatever has just been logged in another tab.
@@ -308,6 +319,37 @@ export default function DataExport() {
               </span>
             </div>
           </>
+        )}
+      </section>
+
+      <section className="panel">
+        <h2 className="panel__title">Regrade old Rapid reps</h2>
+        <p className="panel__note">
+          Rapid pairs used to file a Space — <em>I had it</em> — ungraded, while filing an{' '}
+          <em>S</em> as a miss. Grading only the misses meant every accuracy the drill produced
+          was misses over misses: 0% for a session that went well, and a single blank could hold
+          a pair at 0% in the dictionary forever. Both halves are graded now. This stamps the
+          reps written before that as the hits they were — nothing is deleted and no time is
+          touched.
+        </p>
+        {regrade.hits.length === 0 ? (
+          <p className="dx__csvcount">
+            {regraded === null
+              ? 'Nothing to regrade — every Rapid rep already carries a grade.'
+              : `Regraded ${regraded} rep${regraded === 1 ? '' : 's'}. Nothing left to regrade.`}
+          </p>
+        ) : (
+          <div className="dx__big">
+            <button type="button" className="btn btn--primary" onClick={runRegrade}>
+              Grade {regrade.hits.length} rep{regrade.hits.length === 1 ? '' : 's'} across{' '}
+              {regrade.pairs} pair{regrade.pairs === 1 ? '' : 's'} as hits
+            </button>
+            <span className="dx__csvcount">
+              {regrade.zeroed.length > 0
+                ? `${regrade.zeroed.length} pair${regrade.zeroed.length === 1 ? '' : 's'} currently reading 0% — ${regrade.zeroed.slice(0, 8).join(', ')}${regrade.zeroed.length > 8 ? '…' : ''}`
+                : 'no pair is stuck at 0% — this only fills in the missing hits'}
+            </span>
+          </div>
         )}
       </section>
 

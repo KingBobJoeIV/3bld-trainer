@@ -13,8 +13,9 @@
  * - Weakness is judged against {@link weakCutoffs}, which in relative mode are
  *   derived from the rest of the population — "weak" means weak *for you as
  *   you are today*, not weak against a target you have yet to reach.
- * - Ungraded reps (`correct === null`, used by self-acknowledged pair drills)
- *   count towards latency but not towards accuracy.
+ * - Ungraded reps (`correct === null`) count towards latency but not towards
+ *   accuracy. Self-acknowledged drills still grade: Rapid's "I had it" is a
+ *   `true` and its "I don't" is a `false`, so its accuracy is a recall rate.
  * - Pair reps with `hadAssociation === false` count towards nothing but the
  *   encounter record — see {@link isTimedPairRep}.
  */

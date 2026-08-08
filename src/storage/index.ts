@@ -101,6 +101,7 @@ export {
   removeTraceLogs,
   sessionsById,
   todaysLogs,
+  updatePairLogs,
   useFloorLogs,
   useMemoLogs,
   usePairLogs,

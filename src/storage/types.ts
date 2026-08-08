@@ -247,7 +247,7 @@ export interface PairLog {
   pair: string;
   direction: PairDrillDirection;
   latencyMs: number;
-  /** `null` means the rep was self-acknowledged and is deliberately ungraded. */
+  /** `null` means the rep was not graded — an encounter with an unencoded pair. */
   correct: boolean | null;
   /** Whether the pair dictionary had an association for this pair at rep time. */
   hadAssociation: boolean;

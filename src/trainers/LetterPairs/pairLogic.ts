@@ -476,7 +476,7 @@ export function dictionaryRows(options: DictionaryRowOptions): DictionaryRow[] {
 export interface SessionRep {
   pair: string;
   latencyMs: number;
-  /** `null` for self-acknowledged reps (Rapid mode) and for encounters. */
+  /** `null` for encounters — a pair with no word is not answered, only met. */
   correct: boolean | null;
   hadAssociation: boolean;
 }

@@ -57,6 +57,17 @@ interface LogStoreApi<T extends { id: string; timestamp: string }> {
   clear: () => void;
   /** Remove records matching a predicate. Returns how many were removed. */
   remove: (predicate: (record: T) => boolean) => number;
+  /**
+   * Rewrite records in place. `mapper` is handed every record and returns
+   * either a replacement or the record itself; returning the same object means
+   * "leave this one alone". Returns how many records the mapper replaced, and
+   * writes nothing when that is zero.
+   *
+   * The stores are append-only by design — this is the deliberate exception,
+   * for correcting reps that were filed under a rule the app has since fixed.
+   * Order, ids and timestamps are the mapper's to preserve.
+   */
+  update: (mapper: (record: T) => T) => number;
 }
 
 function defineLogStore<T extends { id: string; timestamp: string }>(
@@ -84,7 +95,19 @@ function defineLogStore<T extends { id: string; timestamp: string }>(
     return current.length - next.length;
   };
 
-  return { append, appendMany, getAll, clear: () => clearStore(name), remove };
+  const update = (mapper: (record: T) => T): number => {
+    const current = getAll();
+    let changed = 0;
+    const next = current.map((record) => {
+      const mapped = mapper(record);
+      if (mapped !== record) changed += 1;
+      return mapped;
+    });
+    if (changed > 0) setStore(name, next);
+    return changed;
+  };
+
+  return { append, appendMany, getAll, clear: () => clearStore(name), remove, update };
 }
 
 // ---------------------------------------------------------------------------
@@ -163,6 +186,8 @@ export function usePairLogs(): PairLog[] {
 export const clearPairLogs = pairs.clear;
 /** Delete letter-pair reps matching a predicate. */
 export const removePairLogs = pairs.remove;
+/** Rewrite letter-pair reps in place — see {@link LogStoreApi.update}. */
+export const updatePairLogs = pairs.update;
 
 // ---------------------------------------------------------------------------
 // Tracing

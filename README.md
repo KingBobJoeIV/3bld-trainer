@@ -200,6 +200,21 @@ Logs written before that was true can be cleaned out at `#/data-export` →
 *Repair pair logs*, which removes reps that predate their pair's association
 and leaves everything else alone.
 
+### A drill grades both halves or neither
+
+Rapid pairs asks for a self-report: Space for *I had it*, `S` for *I don't*.
+Space used to be logged ungraded — a self-report is not a marked answer — while
+`S` was logged as a miss. Grading one half made every accuracy the drill
+produced a count of misses over misses, so the stat bar read 0% for a session
+that went well, and a single blank could hold a pair at 0% in the dictionary
+forever. Both halves are graded now, and the number they make is a recall rate:
+how often the word was there.
+
+Reps written before that can be corrected at `#/data-export` → *Regrade old
+Rapid reps*. An ungraded Rapid rep on a pair that had a word can only be a
+Space, so it is stamped as the hit it was; nothing is deleted and no time is
+touched.
+
 ## Layout
 
 ```
