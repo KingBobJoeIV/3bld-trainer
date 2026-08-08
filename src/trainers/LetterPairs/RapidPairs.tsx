@@ -33,6 +33,7 @@ import {
 } from '../../storage';
 import { formatMs } from '../../analytics';
 import { buildPairPool, drawPair, wordFor } from './pairLogic';
+import { suggestedWords } from './pairSuggestions';
 import { InlineAddForm } from './InlineAddForm';
 import {
   EmptyPool,
@@ -179,6 +180,10 @@ export function RapidPairs({ onExit, weakOnly, count }: ModeProps) {
   );
 
   const hasWordNow = pair ? wordFor(dictionary, pair) !== '' : false;
+  const suggestions = useMemo(
+    () => (pair ? suggestedWords(pair, dictionary) : []),
+    [pair, dictionary],
+  );
 
   return (
     <DrillShell
@@ -237,6 +242,9 @@ export function RapidPairs({ onExit, weakOnly, count }: ModeProps) {
             <InlineAddForm
               pair={pair}
               initialWord={wordFor(dictionary, pair)}
+              initialNote={dictionary[pair]?.note ?? ''}
+              suggestions={suggestions}
+              withNote
               onSaved={next}
               onSkip={next}
             />

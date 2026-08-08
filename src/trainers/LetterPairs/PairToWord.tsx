@@ -1,5 +1,5 @@
 /**
- * Mode A — Pair → Word.
+ * Mode A — Pair → Word. The flashcard drill.
  *
  * A pair appears; the user recalls the word *in their head*, presses Space to
  * see whether it matches, then grades themselves. The latency that matters is
@@ -8,6 +8,18 @@
  * Self-grading is the only honest option in this direction: the association is
  * an image or a sound, and "close enough" is a judgement only the memoriser can
  * make. Nothing is string-matched here.
+ *
+ * THE SEQUENCE IS RANDOM OVER ALL 552 PAIRS BY DEFAULT
+ * ----------------------------------------------------
+ * Not just the ones already written down. Restricting the deck to saved pairs
+ * makes the drill a closed loop — you can only ever revise what you have
+ * already authored, and the 552-pair dictionary never gets built. So an
+ * unencoded pair is a normal card here, and meeting one is the *event that
+ * creates the encoding*: the reveal has nothing to show, the rep is logged as a
+ * miss (there was nothing to recall) and the add form comes up with the pair
+ * prefilled. Type the word, Enter, next card.
+ *
+ * `T` narrows the deck back to saved pairs when you want pure revision.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -32,6 +44,7 @@ import {
 } from '../../storage';
 import { buildPairPool, drawPair, recordStreak, wordFor } from './pairLogic';
 import type { StreakMap } from './pairLogic';
+import { suggestedWords } from './pairSuggestions';
 import { InlineAddForm } from './InlineAddForm';
 import {
   EmptyPool,
@@ -46,8 +59,9 @@ const SHORTCUTS: ShortcutHint[] = [
   { keys: 'Space', label: 'Reveal the word' },
   { keys: ['1', 'J'], label: 'Got it' },
   { keys: ['2', 'K'], label: 'Missed it' },
-  { keys: 'W', label: 'Flag this pair weak' },
-  { keys: 'E', label: 'Edit the word for this pair' },
+  { keys: ['W', ','], label: 'Flag this pair weak' },
+  { keys: 'E', label: 'Write / edit the word for this pair' },
+  { keys: 'T', label: 'Toggle: all 552 pairs vs saved only' },
   { keys: 'R', label: 'Restart the session' },
 ];
 
@@ -64,6 +78,10 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
   const weakQueue = useMemo(() => weakEntries.map((e) => e.pair), [weakEntries]);
   const weakQueueSet = useMemo(() => new Set(weakQueue), [weakQueue]);
 
+  // The deck is every memo pair by default — see the note at the top of the
+  // file. `weakOnly` still narrows it, since a weak-queue link means the queue.
+  const [includeUnsaved, setIncludeUnsaved] = useState(!weakOnly);
+
   const pool = useMemo(
     () =>
       buildPairPool({
@@ -72,8 +90,9 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
         logs,
         criteria: settings.weakCriteria,
         weakOnly,
+        includeUnsaved,
       }),
-    [dictionary, weakQueue, logs, settings.weakCriteria, weakOnly],
+    [dictionary, weakQueue, logs, settings.weakCriteria, weakOnly, includeUnsaved],
   );
   const poolRef = useRef(pool);
   poolRef.current = pool;
@@ -82,14 +101,22 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
   const [revealed, setRevealed] = useState(false);
   const [latencyMs, setLatencyMs] = useState(0);
   const [resolvedNote, setResolvedNote] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
+  /**
+   * Why the add form is open.
+   *
+   * - `'define'` — the card had no word. The rep is already logged (as a miss);
+   *   saving or skipping deals the next card.
+   * - `'edit'`   — the user pressed `E` on a card that did have one. Closing
+   *   returns to grading; nothing is logged by the form itself.
+   */
+  const [formMode, setFormMode] = useState<'define' | 'edit' | null>(null);
   const streaks = useRef<StreakMap>({});
 
   const show = useCallback(
     (drawn: string | null) => {
       setPair(drawn);
       setRevealed(false);
-      setEditing(false);
+      setFormMode(null);
       setLatencyMs(0);
       if (drawn) timer.start();
     },
@@ -102,29 +129,62 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
     show(drawPair(poolRef.current, Math.random, null));
   }, [pair, session.finished, show]);
 
+  /** File one rep. `ms` is passed in because `latencyMs` is set in the same tick. */
+  const record = useCallback(
+    (target: string, correct: boolean, ms: number) => {
+      const hadAssociation = wordFor(dictionary, target) !== '';
+      appendPairLog({
+        pair: target,
+        direction: 'pair-to-word',
+        latencyMs: ms,
+        correct,
+        hadAssociation,
+      });
+      session.add({ pair: target, latencyMs: ms, correct, hadAssociation });
+
+      // Three clean recalls in a row clears a pair out of the weak queue.
+      const streak = recordStreak(streaks.current, target, correct);
+      streaks.current = streak.streaks;
+      if (streak.resolved && weakQueueSet.has(target) && resolveWeakPair(target)) {
+        setResolvedNote(target);
+      }
+    },
+    [dictionary, session, weakQueueSet],
+  );
+
+  const next = useCallback(() => {
+    show(drawPair(poolRef.current, Math.random, pair));
+  }, [pair, show]);
+
   const reveal = useCallback(() => {
     if (revealed || !pair) return;
-    setLatencyMs(timer.stop());
+    const ms = timer.stop();
+    setLatencyMs(ms);
     setRevealed(true);
-  }, [revealed, pair, timer]);
+
+    // Nothing to grade on a pair with no encoding — there was nothing to
+    // recall. File it as a miss (which is what puts it on the dictionary's
+    // to-do list) and go straight to writing one.
+    if (wordFor(dictionary, pair) === '') {
+      record(pair, false, ms);
+      setFormMode('define');
+    }
+  }, [dictionary, pair, record, revealed, timer]);
 
   const grade = useCallback(
     (correct: boolean) => {
-      if (!pair || !revealed) return;
-      const hadAssociation = wordFor(dictionary, pair) !== '';
-      appendPairLog({ pair, direction: 'pair-to-word', latencyMs, correct, hadAssociation });
-      session.add({ pair, latencyMs, correct, hadAssociation });
-
-      // Three clean recalls in a row clears a pair out of the weak queue.
-      const streak = recordStreak(streaks.current, pair, correct);
-      streaks.current = streak.streaks;
-      if (streak.resolved && weakQueueSet.has(pair) && resolveWeakPair(pair)) {
-        setResolvedNote(pair);
-      }
-      show(drawPair(poolRef.current, Math.random, pair));
+      if (!pair || !revealed || formMode === 'define') return;
+      record(pair, correct, latencyMs);
+      next();
     },
-    [pair, revealed, dictionary, latencyMs, session, weakQueueSet, show],
+    [formMode, latencyMs, next, pair, record, revealed],
   );
+
+  /** The add form closed. A `'define'` card is already filed, so it moves on. */
+  const closeForm = useCallback(() => {
+    if (formMode === 'define') next();
+    else setFormMode(null);
+  }, [formMode, next]);
 
   const flagWeak = useCallback(() => {
     if (pair) addWeakPair(pair, 'manual');
@@ -153,17 +213,24 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
         flagWeak();
         return;
       }
+      if (key === 't' || key === 'T') {
+        event.preventDefault();
+        setIncludeUnsaved((v) => !v);
+        return;
+      }
       if (key === ' ' || key === 'Enter') {
         event.preventDefault();
         reveal();
         return;
       }
-      if (!revealed) return;
       if (key === 'e' || key === 'E') {
         event.preventDefault();
-        setEditing(true);
+        // Writing a word is worth reaching for before the reveal too — you can
+        // see the pair, and that is all the form needs.
+        if (pair) setFormMode('edit');
         return;
       }
+      if (!revealed) return;
       if (key === '1' || key === 'j' || key === 'J') {
         event.preventDefault();
         grade(true);
@@ -174,11 +241,11 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
         grade(false);
       }
     },
-    [restart, session.finished, flagWeak, reveal, revealed, grade],
+    [restart, session.finished, flagWeak, reveal, pair, revealed, grade],
   );
 
   // The inline editor owns the keyboard while it is open.
-  useDrillKeys({ onKey, enabled: !editing });
+  useDrillKeys({ onKey, enabled: formMode === null });
   useStopTimerWhenFinished(timer, session.finished);
 
   const exit = useCallback(() => {
@@ -187,6 +254,12 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
   }, [session, onExit]);
 
   const word = pair ? wordFor(dictionary, pair) : '';
+  // Recomputed per pair, and per dictionary write: taking a suggestion must
+  // remove it from the next pair's options (one word, one pair).
+  const suggestions = useMemo(
+    () => (pair ? suggestedWords(pair, dictionary) : []),
+    [pair, dictionary],
+  );
   const stats = (
     <StatBar align="right" items={sessionStatItems(session.summary, targetMs)}>
       <TimerDisplay timer={timer} size="sm" />
@@ -197,7 +270,9 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
     ? pool.weakFallback
       ? 'weak queue empty — drilling the whole dictionary'
       : `weak queue · ${pool.pairs.length} pair${pool.pairs.length === 1 ? '' : 's'}`
-    : `${pool.pairs.length} saved pair${pool.pairs.length === 1 ? '' : 's'}`;
+    : includeUnsaved
+      ? `all ${pool.pairs.length} memo pairs — unencoded ones open the add form`
+      : `${pool.pairs.length} saved pair${pool.pairs.length === 1 ? '' : 's'}`;
 
   return (
     <DrillShell
@@ -206,6 +281,20 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
       stats={stats}
       shortcuts={SHORTCUTS}
       onExit={exit}
+      footer={
+        weakOnly ? undefined : (
+          <label className="pairtoggle">
+            <input
+              type="checkbox"
+              checked={includeUnsaved}
+              onChange={(e) => setIncludeUnsaved(e.target.checked)}
+            />
+            <span>
+              all possible pairs <Keycap small>T</Keycap>
+            </span>
+          </label>
+        )
+      }
     >
       {session.finished ? (
         <PairSessionSummary
@@ -221,10 +310,16 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
       ) : (
         <div className="pairdrill">
           <BigPrompt
-            label={revealed ? 'the word was' : 'recall the word'}
+            label={
+              formMode === 'define'
+                ? 'no encoding yet — write one'
+                : revealed
+                  ? 'the word was'
+                  : 'recall the word'
+            }
             sub={
               revealed ? (
-                <span className="pairdrill__word">{word || '— no association saved'}</span>
+                <span className="pairdrill__word">{word || '— nothing saved for this pair'}</span>
               ) : (
                 <span className="dim">
                   <Keycap small>Space</Keycap> to reveal
@@ -236,7 +331,9 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
             {pair}
           </BigPrompt>
 
-          {revealed ? (
+          {/* A `'define'` card has already been filed and has nothing to grade:
+              the only thing left to do with it is write the word. */}
+          {revealed && formMode !== 'define' ? (
             <div className="pairdrill__grade">
               <button type="button" className="btn btn--primary" onClick={() => grade(true)}>
                 Got it <Keycap small>1</Keycap>
@@ -244,27 +341,39 @@ export function PairToWord({ onExit, weakOnly, count }: ModeProps) {
               <button type="button" className="btn" onClick={() => grade(false)}>
                 Missed <Keycap small>2</Keycap>
               </button>
-              <button type="button" className="btn btn--ghost" onClick={() => setEditing(true)}>
+              <button type="button" className="btn btn--ghost" onClick={() => setFormMode('edit')}>
                 Edit word <Keycap small>E</Keycap>
               </button>
             </div>
           ) : null}
 
-          {editing ? (
+          {formMode !== null ? (
             <InlineAddForm
               pair={pair}
               initialWord={word}
               initialNote={dictionary[pair]?.note ?? ''}
+              suggestions={suggestions}
               withNote
-              onSaved={() => setEditing(false)}
-              onSkip={() => setEditing(false)}
+              hint={
+                formMode === 'define'
+                  ? 'Phonetic, not spelling — whatever this pair sounds like to you. Esc skips it.'
+                  : undefined
+              }
+              onSaved={closeForm}
+              onSkip={closeForm}
             />
           ) : null}
 
           <div className="pairdrill__badges">
             {weakQueueSet.has(pair) ? <span className="badge badge--warn">weak queue</span> : null}
+            {formMode === null && revealed && word === '' ? (
+              <span className="badge badge--bad">no association</span>
+            ) : null}
             {resolvedNote ? (
               <span className="badge badge--good">{resolvedNote} resolved · 3 in a row</span>
+            ) : null}
+            {session.summary.unsaved > 0 ? (
+              <span className="dim">{session.summary.unsaved} unencoded met this session</span>
             ) : null}
           </div>
         </div>

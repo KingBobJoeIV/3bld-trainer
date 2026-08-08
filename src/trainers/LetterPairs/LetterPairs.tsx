@@ -39,7 +39,8 @@ const MODES: { id: PairMode; title: string; description: string }[] = [
   {
     id: 'pair-to-word',
     title: 'Pair → word',
-    description: 'A pair appears; recall the word, reveal it, grade yourself.',
+    description:
+      'Flashcards in random order over all 552 pairs; recall the word, reveal, grade yourself. A pair with no encoding opens the add form so you write it there and then.',
   },
   {
     id: 'word-to-pair',

@@ -23,10 +23,31 @@ import type { PieceType, SpeffzLetter } from '../cube';
 // ---------------------------------------------------------------------------
 
 /** Which recognition drill produced a {@link RecognitionLog}. */
-export type RecognitionMode = 'sticker-recognition' | 'reverse-recognition' | 'snap';
+export type RecognitionMode =
+  | 'sticker-recognition'
+  | 'reverse-recognition'
+  | 'snap'
+  | 'no-derivation';
 
 /** How an answer was given. Absent on older records, which were all typed. */
 export type AnswerInput = 'key' | 'voice';
+
+/**
+ * A finer verdict than `correct`, on the drills that draw one.
+ *
+ * Written by `no-derivation`, whose whole point is that "correct" hides four
+ * very different events (see `src/trainers/NoDerivation`):
+ *
+ * - `instant`  — recalled inside the instant threshold. Associative.
+ * - `direct`   — recalled inside the deadline. Real recall, still developing.
+ * - `pass`     — the user declared they did not know it, rather than deriving.
+ * - `timeout`  — nothing arrived before the deadline.
+ * - `wrong`    — a wrong letter: a confusion, not a gap.
+ *
+ * Absent on every other mode and on all older records — always read it as
+ * optional.
+ */
+export type RecognitionOutcome = 'instant' | 'direct' | 'pass' | 'timeout' | 'wrong';
 
 /**
  * One recognition rep.
@@ -37,6 +58,10 @@ export type AnswerInput = 'key' | 'voice';
  *   the answer and it is under a deadline. Kept as its own mode because its
  *   latencies are a different measurement (see `src/trainers/Snap`) and would
  *   otherwise be averaged in with self-paced recognition reps.
+ * - `no-derivation`       — a sticker under a hard deadline with an explicit
+ *   "I don't know it" key, so a derived answer is never banked as a success.
+ *   Its own mode for the same reason as `snap`. Reps the user marked as typos
+ *   are DELETED rather than kept: they are keyboard noise, not learning data.
  */
 export interface RecognitionLog {
   id: string;
@@ -51,6 +76,8 @@ export interface RecognitionLog {
   answerLetter?: string;
   /** Keyboard or spoken. Only the `snap` drill offers a choice. */
   input?: AnswerInput;
+  /** How the rep ended, when the drill distinguishes more than right/wrong. */
+  outcome?: RecognitionOutcome;
 }
 
 // ---------------------------------------------------------------------------

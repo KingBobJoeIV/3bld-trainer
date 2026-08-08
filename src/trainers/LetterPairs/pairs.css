@@ -77,14 +77,20 @@
 
 .pairadd {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
   margin-top: 14px;
   padding: 10px 14px;
   border: 1px solid var(--accent-dim);
   border-radius: var(--radius);
   background: var(--bg-raised);
+}
+
+.pairadd__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .pairadd__pair {
@@ -106,6 +112,49 @@
 
 .pairadd__keys,
 .pairadd__hint {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+/* Suggestions. Chips, never a prefill — the field stays empty until the user
+   picks one, so nothing is ever saved that they did not choose. */
+.pairadd__suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pairadd__suggest-label {
+  color: var(--text-faint);
+  font-size: 12px;
+  margin-right: 2px;
+}
+
+.pairadd__chip {
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pairadd__chip:hover {
+  color: var(--text);
+  border-color: var(--accent-dim);
+}
+
+.pairadd__chip.is-on {
+  color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.pairadd__suggest-note {
+  margin-left: auto;
   color: var(--text-faint);
   font-size: 12px;
 }

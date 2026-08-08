@@ -1,0 +1,167 @@
+/**
+ * Styles for the no-derivation drill. Scoped under `.nod*`, and it reuses the
+ * `.recog*` classes from the recognition trainers for the panels, headline and
+ * tables it shares with them. Only the design tokens from `index.css` are used.
+ *
+ * There is no transition anywhere on the card path. A fade between cards would
+ * sit between the sticker appearing and the clock starting, which is the one
+ * thing this drill cannot afford.
+ */
+
+/* Stage ------------------------------------------------------------------- */
+
+.nod-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+}
+
+.nod-cube {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/*
+ * The deadline. Thin, full width and at the top of the stage, so it is felt
+ * rather than watched — a bar you follow with your eyes is a bar you answer to
+ * instead of answering to the sticker.
+ *
+ * It is a cue only. The real deadline is a timer in `useNoDerivationDrill`, so
+ * nothing about the measurement depends on this animation running at all.
+ */
+.nod-deadline {
+  width: min(100%, 340px);
+  height: 3px;
+  border-radius: 2px;
+  background: var(--surface-2, rgb(255 255 255 / 8%));
+  overflow: hidden;
+}
+
+.nod-deadline__fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--text-faint);
+  transform-origin: left center;
+  animation-name: nod-drain;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes nod-drain {
+  from {
+    transform: scaleX(1);
+    background: var(--text-faint);
+  }
+  70% {
+    background: var(--warn);
+  }
+  to {
+    transform: scaleX(0);
+    background: var(--bad);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nod-deadline__fill {
+    animation: none;
+  }
+}
+
+/* Marks a card that came back off the review queue. Small and out of the way:
+   knowing it is a repeat should not change how you answer it. */
+.nod-review-tag {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+/* Feedback ---------------------------------------------------------------- */
+
+.nod-feedback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-height: 4.4em;
+  text-align: center;
+}
+
+/* The revealed answer. Deliberately the biggest thing on the screen: the whole
+   value of a passed card is looking at the sticker and this letter together. */
+.nod-reveal {
+  font-family: var(--font-mono);
+  font-size: 2.6rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.nod-latency {
+  font-family: var(--font-mono);
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.nod-feedback__sub {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  max-width: 56ch;
+}
+
+.nod-voided {
+  display: block;
+  font-family: var(--font-mono);
+  color: var(--warn);
+}
+
+.nod-progress {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-faint);
+}
+
+/* Summary ----------------------------------------------------------------- */
+
+.nod-headline--big .recog-headline__value {
+  font-size: 2.3rem;
+}
+
+.nod-milestone {
+  margin-top: 12px;
+}
+
+/* Wider label column than the latency chart's: these labels are phrases. */
+.nod-tiers .recog-bucket {
+  grid-template-columns: 16ch 1fr 4ch;
+}
+
+/* Beats `.recog-bucket:first-child .recog-bucket__fill`, which colours by
+   position — here the colour belongs to the outcome, not to the row order. */
+.nod-tiers .recog-bucket .nod-fill--instant {
+  background: var(--good);
+}
+
+.nod-tiers .recog-bucket .nod-fill--direct {
+  background: var(--good);
+  opacity: 0.65;
+}
+
+.nod-tiers .recog-bucket .nod-fill--pass,
+.nod-tiers .recog-bucket .nod-fill--timeout {
+  background: var(--warn);
+}
+
+.nod-tiers .recog-bucket .nod-fill--wrong {
+  background: var(--bad);
+}

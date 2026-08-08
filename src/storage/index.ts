@@ -21,6 +21,7 @@ export type {
   PairLog,
   RecognitionLog,
   RecognitionMode,
+  RecognitionOutcome,
   Settings,
   SpeedLadder,
   TraceLog,
