@@ -180,6 +180,9 @@ export function NoDerivationDrillScreen({
 
   const running = card !== null && !paused && !reveal && !done;
 
+  // No reps (or no direct recalls) yet: show a dash, not 0% and 0.00s.
+  const none = reps.length === 0;
+  const noDirect = summary.direct === 0;
   const stats: StatItem[] = [
     {
       label: 'cards',
@@ -188,16 +191,16 @@ export function NoDerivationDrillScreen({
     },
     {
       label: 'direct',
-      value: formatPercent(summary.directRate),
+      value: none ? '–' : formatPercent(summary.directRate),
       mono: true,
-      tone: summary.directRate >= 0.8 ? 'good' : summary.directRate >= 0.5 ? 'warn' : 'bad',
+      tone: none ? 'muted' : summary.directRate >= 0.8 ? 'good' : summary.directRate >= 0.5 ? 'warn' : 'bad',
       title: 'The letter simply arrived, inside the deadline. The number this drill moves.',
     },
     {
       label: 'median',
-      value: formatMs(summary.medianDirectMs),
+      value: noDirect ? '–' : formatMs(summary.medianDirectMs),
       mono: true,
-      tone: summary.medianDirectMs <= config.instantMs ? 'good' : 'warn',
+      tone: noDirect ? 'muted' : summary.medianDirectMs <= config.instantMs ? 'good' : 'warn',
       title: 'Median latency over direct recalls only — how fast you are when you do know it.',
     },
     {

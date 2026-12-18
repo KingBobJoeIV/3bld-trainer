@@ -127,6 +127,12 @@ ol {
   color: inherit;
 }
 
+/* Drill roots take focus from code (tabIndex -1) to capture keys; the browser's
+   default ring on them reads as a stray frame around the whole drill. */
+[tabindex='-1']:focus {
+  outline: none;
+}
+
 /* --------------------------------------------------------------------------
    Controls
    -------------------------------------------------------------------------- */

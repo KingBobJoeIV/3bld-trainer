@@ -23,14 +23,7 @@
  * export default module;
  * ```
  *
- * The `trainers` array below is intentionally EMPTY. Trainer agents must not
- * edit it — the orchestrator wires every module in here at integration time,
- * so that parallel work on separate folders never conflicts:
- *
- * ```ts
- * import stickerRecognition from './StickerRecognition';
- * export const trainers: TrainerModule[] = [stickerRecognition, ...];
- * ```
+ * Then import it below and add it to the `trainers` array.
  *
  * The component is rendered with NO props; everything it needs comes from the
  * route query string (see `src/app/router.ts`) and the storage layer.
@@ -75,13 +68,7 @@ export interface TrainerModule {
   order: number;
 }
 
-/**
- * ALL REGISTERED TRAINERS.
- *
- * Deliberately empty in the skeleton — the orchestrator adds the imports once
- * the individual trainer folders land. The home page renders correctly (with
- * per-group placeholders) while it is empty.
- */
+/** Every registered trainer. Menu order comes from `group` and `order`. */
 export const trainers: TrainerModule[] = [
   stickerRecognition,
   reverseRecognition,

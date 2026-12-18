@@ -214,17 +214,17 @@ function BackupPanel() {
         <button type="button" className="btn" onClick={downloadBackup}>
           Download backup file
         </button>
-        <button type="button" className="btn btn--ghost" onClick={copyBackup}>
+        <button type="button" className="btn" onClick={copyBackup}>
           Copy backup JSON
         </button>
         {copied ? <span className="tone-good">Copied.</span> : null}
       </div>
 
       <div className="danger__row">
-        <button type="button" className="btn btn--ghost" onClick={() => fileInput.current?.click()}>
+        <button type="button" className="btn" onClick={() => fileInput.current?.click()}>
           Restore from file
         </button>
-        <button type="button" className="btn btn--ghost" onClick={pasteRestore}>
+        <button type="button" className="btn" onClick={pasteRestore}>
           Restore from clipboard
         </button>
         <input
@@ -288,7 +288,7 @@ function DangerZone() {
                 </button>
               </span>
             ) : (
-              <button type="button" className="btn btn--ghost" onClick={() => setConfirming(store)}>
+              <button type="button" className="btn" onClick={() => setConfirming(store)}>
                 Clear
               </button>
             )}
@@ -363,7 +363,7 @@ export function SettingsPage() {
               ? `measured keyboard floor${floor.at ? ` · ${floor.at.slice(0, 10)}` : ''}`
               : 'assumed keyboard floor — never measured'}
           </span>
-          <button type="button" className="btn btn--ghost" onClick={() => navigate('/keyboard-floor')}>
+          <button type="button" className="btn" onClick={() => navigate('/keyboard-floor')}>
             {floor.measured ? 'Re-measure' : 'Measure it'}
           </button>
         </div>
@@ -520,7 +520,7 @@ export function SettingsPage() {
           onChange={(debugMode) => updateSettings({ debugMode })}
         />
         <div className="danger__row">
-          <button type="button" className="btn btn--ghost" onClick={resetSettings}>
+          <button type="button" className="btn" onClick={resetSettings}>
             Reset all settings to defaults
           </button>
         </div>

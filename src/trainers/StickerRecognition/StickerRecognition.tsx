@@ -208,6 +208,8 @@ function StickerDrill({ config, onFinished, onExit }: DrillProps) {
   const lastTone =
     drill.lastLatencyMs === null ? '' : drill.lastLatencyMs <= targetMs ? 'tone-good' : 'tone-bad';
 
+  // No reps yet: show a dash, not a perfect score and a 0.00s time.
+  const none = reps.length === 0;
   const stats: StatItem[] = [
     {
       label: 'cards',
@@ -216,12 +218,12 @@ function StickerDrill({ config, onFinished, onExit }: DrillProps) {
     },
     {
       label: 'accuracy',
-      value: formatPercent(summary.accuracy),
+      value: none ? '–' : formatPercent(summary.accuracy),
       mono: true,
-      tone: summary.accuracy >= settings.weakCriteria.minAccuracy ? 'good' : 'bad',
+      tone: none ? 'muted' : summary.accuracy >= settings.weakCriteria.minAccuracy ? 'good' : 'bad',
     },
-    { label: 'mean', value: formatMs(summary.meanMs), mono: true },
-    { label: 'median', value: formatMs(summary.medianMs), mono: true },
+    { label: 'mean', value: none ? '–' : formatMs(summary.meanMs), mono: true },
+    { label: 'median', value: none ? '–' : formatMs(summary.medianMs), mono: true },
     { label: 'target', value: formatMs(targetMs), mono: true, tone: 'muted' },
   ];
 

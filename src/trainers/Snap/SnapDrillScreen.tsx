@@ -182,6 +182,8 @@ export function SnapDrillScreen({ config, onFinished, onExit }: SnapDrillScreenP
   const showCube = phase === 'live' || phase === 'feedback';
   const target = config.snapMs;
 
+  // No reps yet: show a dash, not a 0% rate and a 0.00s time.
+  const none = reps.length === 0;
   const stats: StatItem[] = [
     {
       label: 'cards',
@@ -190,16 +192,16 @@ export function SnapDrillScreen({ config, onFinished, onExit }: SnapDrillScreenP
     },
     {
       label: 'snap rate',
-      value: formatPercent(summary.snapRate),
+      value: none ? '–' : formatPercent(summary.snapRate),
       mono: true,
-      tone: summary.snapRate >= 0.8 ? 'good' : summary.snapRate >= 0.5 ? 'warn' : 'bad',
+      tone: none ? 'muted' : summary.snapRate >= 0.8 ? 'good' : summary.snapRate >= 0.5 ? 'warn' : 'bad',
       title: 'Instant AND correct, as a share of every card. The number this drill moves.',
     },
     {
       label: 'median',
-      value: formatMs(summary.medianMs),
+      value: none ? '–' : formatMs(summary.medianMs),
       mono: true,
-      tone: summary.medianMs <= target ? 'good' : 'bad',
+      tone: none ? 'muted' : summary.medianMs <= target ? 'good' : 'bad',
     },
     {
       label: 'wrong',

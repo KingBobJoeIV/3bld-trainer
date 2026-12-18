@@ -7,13 +7,16 @@
  *   `#/<id>`      the trainer registered under that id
  * Anything else redirects to home.
  *
- * The global help modal lives here, so `?` works on every screen.
+ * The global help modal lives here, so `?` works on every screen. Each screen
+ * renders inside an error boundary keyed by route, so a crash shows a way back
+ * and navigating clears it.
  */
 
 import { useEffect } from 'react';
 import './App.css';
 import { HelpModal, HelpProvider } from './components';
 import { getTrainerByPath } from './trainers/registry';
+import ErrorBoundary from './app/ErrorBoundary';
 import HomePage from './app/HomePage';
 import SettingsPage from './app/SettingsPage';
 import { HOME_PATH, SETTINGS_PATH, navigate, useRoute } from './app/router';
@@ -41,10 +44,13 @@ function Screen() {
 }
 
 export function App() {
+  const route = useRoute();
   return (
     <HelpProvider>
       <div className="app">
-        <Screen />
+        <ErrorBoundary key={route.path}>
+          <Screen />
+        </ErrorBoundary>
         <HelpModal />
       </div>
     </HelpProvider>

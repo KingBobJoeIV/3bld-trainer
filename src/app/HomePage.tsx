@@ -185,24 +185,20 @@ export function HomePage() {
               <h2 className="group__title">{group.label}</h2>
               <p className="group__blurb">{group.blurb}</p>
             </header>
-            {items.length === 0 ? (
-              <p className="group__placeholder">Coming online at integration.</p>
-            ) : (
-              <ul className="group__list">
-                {items.map((trainer) => {
-                  const index = runningIndex++;
-                  return (
-                    <MenuItem
-                      key={trainer.id}
-                      trainer={trainer}
-                      index={index}
-                      selected={index === selected}
-                      onSelect={setSelected}
-                    />
-                  );
-                })}
-              </ul>
-            )}
+            <ul className="group__list">
+              {items.map((trainer) => {
+                const index = runningIndex++;
+                return (
+                  <MenuItem
+                    key={trainer.id}
+                    trainer={trainer}
+                    index={index}
+                    selected={index === selected}
+                    onSelect={setSelected}
+                  />
+                );
+              })}
+            </ul>
           </section>
         ))}
       </div>
