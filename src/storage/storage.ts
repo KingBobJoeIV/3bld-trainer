@@ -153,29 +153,35 @@ if (typeof window !== 'undefined') {
 // Read / write
 // ---------------------------------------------------------------------------
 
+/** Cached in place of a store that is absent or unparseable. */
+const MISSING = Symbol('missing');
+
+function readBackend(name: StoreName): unknown {
+  const store = backend();
+  if (!store) return MISSING;
+  try {
+    const raw = store.getItem(storageKey(name));
+    if (raw === null) return MISSING;
+    const parsed: unknown = JSON.parse(raw);
+    return parsed === null || parsed === undefined ? MISSING : parsed;
+  } catch {
+    return MISSING;
+  }
+}
+
 /**
  * Read a store, falling back to `fallback` when it is missing or unparseable.
  *
  * The returned value is cached, so repeated calls give the *same reference*
- * until the next write. Do not mutate it.
+ * until the next write. Do not mutate it. A missing store caches as missing,
+ * never as one caller's fallback: `storeSize` reads with `null`, and that must
+ * not leak to a hook that expects `[]`. Pass a stable fallback (a module
+ * constant) to `useStore`, or the snapshot changes on every render.
  */
 export function getStore<T>(name: StoreName, fallback: T): T {
-  if (cache.has(name)) return cache.get(name) as T;
-  let value = fallback;
-  const store = backend();
-  if (store) {
-    try {
-      const raw = store.getItem(storageKey(name));
-      if (raw !== null) {
-        const parsed = JSON.parse(raw) as T;
-        if (parsed !== null && parsed !== undefined) value = parsed;
-      }
-    } catch {
-      value = fallback;
-    }
-  }
-  cache.set(name, value);
-  return value;
+  if (!cache.has(name)) cache.set(name, readBackend(name));
+  const value = cache.get(name);
+  return value === MISSING ? fallback : (value as T);
 }
 
 /**
@@ -289,7 +295,7 @@ export function importAll(backup: unknown): StoreName[] {
  * Subscribe a component to a store. Re-renders on every write to that store,
  * from anywhere in the app (or another tab).
  *
- * `fallback` is only consulted the first time the store is read.
+ * `fallback` is returned whenever the store is missing; keep it a stable reference.
  */
 export function useStore<T>(name: StoreName, fallback: T): T {
   const subscribe = useCallback(
